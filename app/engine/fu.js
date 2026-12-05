@@ -147,6 +147,8 @@ export function normalizeContext(ctx) {
     doraIndicators: toIndexArray(ctx.doraIndicators, 'doraIndicators'),
     uraIndicators: toIndexArray(ctx.uraIndicators, 'uraIndicators'),
     redCount: toCount(ctx.redCount, 'redCount'),
+    // 【扩展】额外宝牌张数（三麻拔北：每拔一张北算 1 张宝牌）
+    extraDora: toCount(ctx.extraDora, 'extraDora'),
     isNagashiMangan: ctx.isNagashiMangan === true,
     yakumanCount: toCount(ctx.yakumanCount, 'yakumanCount'),
   };

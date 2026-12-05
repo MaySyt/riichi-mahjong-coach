@@ -75,10 +75,12 @@ export class SimGame {
       });
     }
     this.dealer = 0;
-    this.roundWind = 0; // 0=东 1=南
+    this.roundWind = 0; // 0=东 1=南 2=西（西入延长时）
     this.roundNumber = 0; // 第几局（0 起）
     this.honba = 0; // 本场
     this.kyotaku = 0; // 供托
+    this.renchanCount = 0; // 庄家连续和牌次数（八连庄用）
+    this.extendMode = false; // 是否已进入西入（延长战）
     this.me = 0;
     this.turnCount = 0;
     this.log = [];
@@ -105,6 +107,9 @@ export class SimGame {
     // 局内状态必须逐局清空，否则会漏到下一局
     this.turnCount = 0;
     this.kuikaeForbidden = null;
+    this.kuikaeSeat = -1;
+    this.callCount = 0; // 本局鸣牌次数（吃碰杠拔北），天和/地和/人和判定用
+    this.aiClaims = [];
     this.rinshanFlag = false;
     this.chankanFlag = false;
     this.abortive = null;
@@ -290,7 +295,10 @@ export class SimGame {
     const riichiDeclare = !!p.riichi && !!p.riichiDiscardPending;
     if (p.riichi) p.riichiDiscardPending = false;
     this._yanagiriSeat = riichiDeclare ? seat : -1;
-    if (seat === this.me) this.kuikaeForbidden = null;
+    if (this.kuikaeSeat === seat) {
+      this.kuikaeForbidden = null;
+      this.kuikaeSeat = -1;
+    }
     this.lastDiscard = { seat, tile, turn: this.turnCount };
     this.eventLog.push({ type: 'dahai', seat, tile });
 
@@ -324,6 +332,19 @@ export class SimGame {
       }
     }
 
+    // AI 鸣牌：按「离放铳者由近到远」的顺序排队（座次优先权）
+    const aiClaims = [];
+    for (let d = 1; d < this.playerCount; d++) {
+      const i = (seat + d) % this.playerCount;
+      if (i === this.me) continue;
+      const opts = this.findClaimOptions(i, tile, seat);
+      if (!opts) continue;
+      const pick = this.aiPickClaim(i, tile, seat, opts);
+      if (pick) aiClaims.push({ seat: i, fromSeat: seat, tile: this.norm(tile), option: pick });
+    }
+    this.aiClaims = aiClaims;
+
+    // 玩家可以响应时先问玩家（玩家点「过」后 AI 才鸣）
     const claim = this.findClaims(tile, seat);
     if (claim) {
       this.pendingClaims = claim;
@@ -331,6 +352,8 @@ export class SimGame {
       this.message = `${this.seatName(seat)}打出${tileName(this.norm(tile))}，可以响应`;
       return true;
     }
+    // 玩家不能响应：有 AI 要鸣就直接鸣
+    if (this._runNextAiClaim()) return true;
     // 四家立直
     if (this.checkSuuchaRiichi()) return true;
     // 四风连打
@@ -484,6 +507,13 @@ export class SimGame {
       }
     }
     const hand34 = counts.slice(0, 34);
+    const isDealer = seat === this.dealer;
+    const noCallsYet = this.callCount === 0 && p.melds.length === 0;
+    // 三麻：1m 的宝牌是 9m（2~8 万已被剔除），把指示牌 1m 换成 8m 让引擎推出 9m
+    const ind = (x) => {
+      const t = this.norm(x);
+      return this.playerCount === 3 && t === 0 ? 7 : t;
+    };
     return {
       hand: hand34,
       melds,
@@ -498,11 +528,19 @@ export class SimGame {
       isRinshan: this.rinshanFlag || false,
       isHaitei: isTsumo && this.wall.length === 0,
       isHoutei: !isTsumo && this.wall.length === 0,
-      isTenhou: false,
-      isChiihou: false,
-      doraIndicators: this.doraIndicators.map((x) => this.norm(x)),
-      uraIndicators: p.riichi ? this.uraIndicators.map((x) => this.norm(x)) : [],
+      // 天和：庄家配牌即和（本局还没人打过牌、没有任何鸣牌）
+      isTenhou: isTsumo && isDealer && this.turnCount === 0 && noCallsYet,
+      // 地和：闲家第一次摸牌即和（此前无人鸣牌、自己没打过牌）
+      isChiihou: isTsumo && !isDealer && noCallsYet
+        && (p.discardCount || 0) === 0 && this.turnCount <= this.playerCount * 2,
+      // 人和：闲家在自己第一次摸牌前荣和（RCR 5 番，需 rules.renhou 打开）
+      isRenhou: !isTsumo && !isDealer && noCallsYet
+        && (p.discardCount || 0) === 0 && !!this.rules.renhou,
+      doraIndicators: this.doraIndicators.map(ind),
+      uraIndicators: p.riichi ? this.uraIndicators.map(ind) : [],
       redCount,
+      // 三麻拔北：每张北算 1 张宝牌
+      extraDora: this.playerCount === 3 ? (p.northCount || 0) : 0,
     };
   }
 
@@ -929,6 +967,7 @@ export class SimGame {
     for (let i = 0; i < 4; i++) this._takeFromHand(this.me, t);
     me.melds.push({ type: 'ankan', tiles: [t, t, t, t] });
     this.kanCount += 1;
+    this.callCount += 1;
     this.kanPlayers = this.kanPlayers || new Set();
     this.kanPlayers.add(this.me);
     this.flipKanDora();
@@ -994,6 +1033,7 @@ export class SimGame {
     meld.type = 'kakan';
     meld.tiles.push(t);
     this.kanCount += 1;
+    this.callCount += 1;
     this.kanPlayers = this.kanPlayers || new Set();
     this.kanPlayers.add(this.me);
     this.flipKanDora();
@@ -1007,17 +1047,19 @@ export class SimGame {
     return true;
   }
 
-  findClaims(tile, fromSeat) {
-    const me = this.players[this.me];
-    if (me.riichi) return null; // 立直后不能鸣牌
-    if (fromSeat === this.me) return null; // 自己打的牌不能鸣
-    if (this.over || (this.phase !== 'discard' && this.phase !== 'draw')) return null;
+  /** 某家对 tile 的鸣牌选项（不含「过」）；没有可鸣时返回 null */
+  findClaimOptions(seat, tile, fromSeat) {
+    const p = this.players[seat];
+    if (!p) return null;
+    if (p.riichi) return null; // 立直后不能鸣牌
+    if (fromSeat === seat) return null; // 自己打的牌不能鸣
+    if (this.over) return null;
     // 海底牌不可鸣（牌山已摸完时打出的牌）
     if (this.wall.length === 0) return null;
-    // 已经四面副露就不能再鸣（副露上限 4 组）
-    if (me.melds.length >= 4) return null;
+    // 已经四组副露就不能再鸣
+    if (p.melds.length >= 4) return null;
     const tile34 = this.norm(tile);
-    const c = this.counts(this.me);
+    const c = this.counts(seat);
     const opts = [];
     // 碰
     const cnt = c[tile34] || 0;
@@ -1025,9 +1067,8 @@ export class SimGame {
       opts.push({ action: 'pon', label: '碰', tile: tile34 });
       if (cnt >= 3) opts.push({ action: 'kan', label: '杠', tile: tile34 });
     }
-    // 吃：只能吃上家，且非立直
-    // 三人麻将不能吃，只有四人麻将且是上家才行
-    const isKamicha = this.playerCount === 4 && (fromSeat + 1) % this.playerCount === this.me;
+    // 吃：只能吃上家，且三人麻将不能吃
+    const isKamicha = this.playerCount === 4 && (fromSeat + 1) % this.playerCount === seat;
     if (isKamicha && tile34 < 27) {
       const suit = Math.floor(tile34 / 9);
       const rank = (tile34 % 9) + 1;
@@ -1039,9 +1080,15 @@ export class SimGame {
       if (rank <= 7 && has(rank + 1) && has(rank + 2)) combos.push([rank + 1, rank + 2]);
       for (const combo of combos) opts.push({ action: 'chi', label: '吃', tile: tile34, combo });
     }
-    if (!opts.length) return null;
-    opts.push({ action: 'pass', label: '过' });
-    return { fromSeat, tile: tile34, options: opts };
+    return opts.length ? opts : null;
+  }
+
+  /** 玩家（this.me）的可鸣选项，带「过」 */
+  findClaims(tile, fromSeat) {
+    if (this.over || (this.phase !== 'discard' && this.phase !== 'draw')) return null;
+    const opts = this.findClaimOptions(this.me, tile, fromSeat);
+    if (!opts) return null;
+    return { fromSeat, tile: this.norm(tile), options: [...opts, { action: 'pass', label: '过' }] };
   }
 
   /**
@@ -1066,94 +1113,209 @@ export class SimGame {
       // 见逃可荣和的牌 → 同巡振听（不是清除！）
       me.sameTurnMissed = tile;
       this.pendingClaims = null;
+      // 玩家过：把机会让给已经决定要鸣的 AI
+      if (this._runNextAiClaim()) return true;
       this.nextTurn();
       return true;
     }
+    const ok = this._applyClaim(this.me, fromSeat, tile, option);
+    if (!ok) return false;
+    this.pendingClaims = null;
+    this.aiClaims = [];
+    if (this.phase === 'discard' && !this.over) {
+      this.message = option.action === 'chi' ? '你吃了，请打出一张'
+        : option.action === 'pon' ? '你碰了，请打出一张' : this.message;
+    }
+    return true;
+  }
+
+  /** 真正执行一次鸣牌（玩家与 AI 共用） */
+  _applyClaim(seat, fromSeat, tile, option) {
+    const p = this.players[seat];
+    if (!p || this.over) return false;
+    const t = this.norm(tile);
     if (option.action === 'pon') {
-      if (!this._takeFromHand(this.me, tile) || !this._takeFromHand(this.me, tile)) {
-        this.pendingClaims = null;
-        this.message = '碰失败：手牌不足';
-        return false;
-      }
-      me.melds.push({ type: 'pon', tiles: [tile, tile, tile], fromSeat });
-      this.kuikaeForbidden = [tile]; // 碰后不能立即打出同一张
+      if (!this._takeFromHand(seat, t) || !this._takeFromHand(seat, t)) return false;
+      p.melds.push({ type: 'pon', tiles: [t, t, t], fromSeat });
       this.players[fromSeat].river.pop();
-      this.eventLog.push({ type: 'pon', seat: this.me, tile });
+      this.kuikaeForbidden = [t];
+      this.kuikaeSeat = seat;
+      this.callCount += 1;
+      this.eventLog.push({ type: 'pon', seat, tile: t });
       this.breakIppatsu();
-      this.toMyDiscard('你碰了，请打出一张');
+      this._enterDiscard(seat);
       return true;
     }
     if (option.action === 'kan') {
       for (let i = 0; i < 3; i++) {
-        if (!this._takeFromHand(this.me, tile)) {
-          this.pendingClaims = null;
-          this.message = '杠失败：手牌不足';
-          return false;
-        }
+        if (!this._takeFromHand(seat, t)) return false;
       }
-      me.melds.push({ type: 'minkan', tiles: [tile, tile, tile, tile], fromSeat });
+      p.melds.push({ type: 'minkan', tiles: [t, t, t, t], fromSeat });
       this.players[fromSeat].river.pop();
       this.kanCount += 1;
       this.kanPlayers = this.kanPlayers || new Set();
-      this.kanPlayers.add(this.me);
+      this.kanPlayers.add(seat);
+      this.callCount += 1;
+      this.kuikaeForbidden = null;
+      this.kuikaeSeat = -1;
       this.flipKanDora();
-      this.eventLog.push({ type: 'kan', seat: this.me, tile });
+      this.eventLog.push({ type: 'kan', seat, tile: t });
       this.breakIppatsu();
       this.pendingClaims = null;
+      this.aiClaims = [];
       if (this.checkSuukaikan()) return true;
-      this.turnSeat = this.me;
+      this.turnSeat = seat;
       this.phase = 'draw';
       this.rinshanFlag = true;
-      this.message = '你杠了，补摸一张（岭上）';
+      this.message = `${this.seatName(seat)}杠了${tileName(t)}，补摸一张（岭上）`;
       this.scheduleDraw(true);
       return true;
     }
     if (option.action === 'chi') {
-      const suit = Math.floor(tile / 9);
+      const suit = Math.floor(t / 9);
       const used = [];
-      for (const r of option.combo) {
+      for (const r of option.combo || []) {
         if (r === null) continue;
-        const t = suit * 9 + r - 1;
-        if (!this._takeFromHand(this.me, t)) {
+        const x = suit * 9 + r - 1;
+        if (!this._takeFromHand(seat, x)) {
           // 手牌被消耗掉（理论上不会），把已拿的还回去并失败
-          for (const u of used) this.players[this.me].hand.push(u);
-          this.pendingClaims = null;
-          this.message = '吃失败：手牌不足';
+          for (const u of used) this.players[seat].hand.push(u);
           return false;
         }
-        used.push(t);
+        used.push(x);
       }
-      const meldTiles = [tile, ...used].sort((a, b) => a - b);
+      const meldTiles = [t, ...used].sort((a, b) => a - b);
       if (meldTiles.length !== 3) {
-        for (const u of used) this.players[this.me].hand.push(u);
-        this.pendingClaims = null;
+        for (const u of used) this.players[seat].hand.push(u);
         return false;
       }
-      me.melds.push({ type: 'chi', tiles: meldTiles });
+      p.melds.push({ type: 'chi', tiles: meldTiles, fromSeat });
       // 食替禁止：不能打出刚吃的同一张（现物替），也不能打出同组的另一端（筋替）
       // 例：2m3m 吃 1m 组成 123m → 1m 与 4m 都不能马上打
-      const usedRanks = used.map((t) => (t % 9) + 1).sort((a, b) => a - b);
+      const usedRanks = used.map((x) => (x % 9) + 1).sort((a, b) => a - b);
       const lo = usedRanks[0];
       const hi = usedRanks[usedRanks.length - 1];
-      const forb = new Set([tile]);
-      if (lo - 1 >= 1) forb.add(suit * 9 + (lo - 1 - 1));
-      if (hi + 1 <= 9) forb.add(suit * 9 + (hi + 1 - 1));
+      const forb = new Set([t]);
+      if (lo - 1 >= 1) forb.add(suit * 9 + (lo - 2));
+      if (hi + 1 <= 9) forb.add(suit * 9 + hi);
       this.kuikaeForbidden = [...forb];
-      this.players[this.pendingClaims.fromSeat].river.pop();
-      this.eventLog.push({ type: 'chi', seat: this.me, tile });
+      this.kuikaeSeat = seat;
+      this.players[fromSeat].river.pop();
+      this.callCount += 1;
+      this.eventLog.push({ type: 'chi', seat, tile: t });
       this.breakIppatsu();
-      this.toMyDiscard('你吃了，请打出一张');
+      this._enterDiscard(seat);
       return true;
     }
     return false;
   }
 
-  toMyDiscard(msg) {
-    this.turnSeat = this.me;
+  /** 鸣牌后轮到该家打牌 */
+  _enterDiscard(seat) {
+    this.turnSeat = seat;
     this.phase = 'discard';
     this.pendingClaims = null;
-    this.message = msg;
+    this.aiClaims = [];
+    this.rinshanFlag = false;
     this.turnCount += 1;
+    this.message = seat === this.me ? '你鸣牌了，请打出一张' : `${this.seatName(seat)}鸣牌了`;
+  }
+
+  /**
+   * AI 是否要鸣这张牌。返回要执行的 option，不鸣返回 null。
+   *
+   * 只做「有收益且不会无役」的鸣牌：
+   *   - 向听必须变好（且原来在 1~2 向听之间）；
+   *   - 必须有役的路线：役牌（三元 / 场风 / 自风）刻子，或食断（全部中张）。
+   * 这样 AI 不会为了凑面子把牌做成无役。
+   */
+  aiPickClaim(seat, tile, fromSeat, options) {
+    const p = this.players[seat];
+    if (!p || p.riichi) return null;
+    const t = this.norm(tile);
+    const c = this.counts(seat);
+    const before = shanten(c, p.melds.length);
+    if (before <= 0 || before > 2) return null; // 已经听牌就别拆门清，太远也不值得
+    const yakuhai = t >= 31 || t === 27 + this.roundWind || t === this.seatWind(seat);
+    const simple = (x) => x < 27 && (x % 9) + 1 !== 1 && (x % 9) + 1 !== 9;
+    const tanyaoRoute = !!this.rules.kuitan
+      && simple(t)
+      && p.hand.every((x) => simple(this.norm(x)))
+      && p.melds.every((m) => m.tiles.every((x) => simple(this.norm(x))));
+    if (!yakuhai && !tanyaoRoute) return null;
+    for (const action of ['kan', 'pon', 'chi']) {
+      const opt = options.find((o) => o.action === action);
+      if (!opt) continue;
+      if (this._claimShanten(seat, t, opt) >= before) continue;
+      // 吃的组合也必须全是中张，否则断幺九路线断了
+      if (action === 'chi' && tanyaoRoute) {
+        const ok = (opt.combo || []).every((r) => r !== 1 && r !== 9);
+        if (!ok) continue;
+      }
+      return opt;
+    }
+    return null;
+  }
+
+  /** 鸣牌后的向听数（不合法返回 99） */
+  _claimShanten(seat, tile, option) {
+    const p = this.players[seat];
+    const c = this.counts(seat);
+    const t = this.norm(tile);
+    if (option.action === 'pon') {
+      if (c[t] < 2) return 99;
+      c[t] -= 2;
+    } else if (option.action === 'kan') {
+      if (c[t] < 3) return 99;
+      c[t] -= 3;
+    } else if (option.action === 'chi') {
+      const suit = Math.floor(t / 9);
+      for (const r of option.combo || []) {
+        const x = suit * 9 + r - 1;
+        if (c[x] < 1) return 99;
+        c[x] -= 1;
+      }
+    } else {
+      return 99;
+    }
+    // 鸣牌后手里是 14-3*mc 张（还要打一张），而 shanten 期望 13-3*mc，
+    // 所以对多出来的那张牌逐个试打，取最小值。
+    const mc = p.melds.length + 1;
+    const base = 13 - 3 * mc;
+    const total = c.reduce((a, b) => a + b, 0);
+    if (total === base) return shanten(c, mc);
+    if (total !== base + 1) return 99;
+    let best = 99;
+    for (let i = 0; i < 34; i++) {
+      if (!c[i]) continue;
+      c[i] -= 1;
+      const s = shanten(c, mc);
+      c[i] += 1;
+      if (s < best) best = s;
+    }
+    return best;
+  }
+
+  /** 执行 AI 鸣牌队列里的第一个；返回是否还有事要做 */
+  _runNextAiClaim() {
+    const list = this.aiClaims || [];
+    if (!list.length) return false;
+    const claim = list.shift();
+    const run = () => {
+      if (this.over) return;
+      const ok = this._applyClaim(claim.seat, claim.fromSeat, claim.tile, claim.option);
+      if (!ok) {
+        this.nextTurn();
+        return;
+      }
+      if (this.phase === 'discard') {
+        if (this.sync) this.aiDiscard(claim.seat);
+        else this._later(() => this.aiDiscard(claim.seat), 60);
+      }
+    };
+    if (this.sync) run();
+    else this._later(run, 120);
+    return true;
   }
 
   breakIppatsu() {
@@ -1161,10 +1323,12 @@ export class SimGame {
   }
 
   flipKanDora() {
-    const idx = this.doraIndicators.length;
-    if (idx < 5 && this.deadWall[idx * 2 + 2] !== undefined) {
-      this.doraIndicators.push(this.deadWall[idx * 2 + 2]);
-      this.uraIndicators.push(this.deadWall[idx * 2 + 3]);
+    // deadWall 布局：[0]=表宝牌指示牌 [1]=里宝牌指示牌 [2..9]=4 组杠宝牌指示牌
+    // （岭上牌池已经从尾部 splice 出去了，所以这里用 idx*2 而不是 idx*2+2）
+    const idx = this.doraIndicators.length; // 1..4
+    if (idx < 5 && this.deadWall[idx * 2] !== undefined) {
+      this.doraIndicators.push(this.deadWall[idx * 2]);
+      this.uraIndicators.push(this.deadWall[idx * 2 + 1]);
     }
   }
 
@@ -1184,6 +1348,7 @@ export class SimGame {
     if (idx < 0) return false;
     me.hand.splice(idx, 1);
     me.northCount = (me.northCount || 0) + 1;
+    this.callCount += 1;
     this.eventLog.push({ type: 'north', seat: this.me });
     // 拔北视为近似鸣牌：破坏一发
     this.breakIppatsu();
@@ -1401,8 +1566,11 @@ export class SimGame {
     const dealerTenpai = this.finishedBy === 'ryuukyoku' && this.isTenpai(this.dealer);
     if (abortive || dealerWon || dealerTenpai) {
       this.honba += 1;
+      // 八连庄：庄家连续和牌 8 次（听牌连庄不算）
+      if (dealerWon) this.renchanCount = (this.renchanCount || 0) + 1;
     } else {
       this.honba = 0;
+      this.renchanCount = 0;
       this.dealer = (this.dealer + 1) % this.playerCount;
       this.roundNumber += 1;
       if (this.roundNumber >= this.playerCount) {
@@ -1410,22 +1578,60 @@ export class SimGame {
         this.roundWind += 1;
       }
     }
-    // 终局判定
-    const maxWind = this.tonpuu ? 1 : 2;
-    if (this.roundWind >= maxWind) {
-      this.over = true;
-      this.finishedBy = 'end';
-      this.message = '终局';
-      return false;
-    }
+    // 击飞：有人点数为负
     if (this.players.some((p) => p.score < 0)) {
       this.over = true;
       this.finishedBy = 'end';
       this.message = '有人被击飞，终局';
       return false;
     }
+    // 八连庄：庄家连续和牌 8 次 → 终局
+    if ((this.renchanCount || 0) >= 8) {
+      this.over = true;
+      this.finishedBy = 'end';
+      this.message = '八连庄，终局';
+      return false;
+    }
+    // 西入（延长战）：半庄打完南场后，若没人达到返点就继续打西场
+    if (!this.tonpuu && this.roundWind === 2 && !this.extendMode) {
+      const returnPoint = this.playerCount === 3 ? 40000 : 30000;
+      if (!this.players.some((p) => p.score >= returnPoint)) {
+        this.extendMode = true;
+        this.message = `西入：南场结束无人达到 ${returnPoint} 点，进入西场`;
+      }
+    }
+    const maxWind = this.extendMode ? 3 : (this.tonpuu ? 1 : 2);
+    if (this.roundWind >= maxWind) {
+      this.over = true;
+      this.finishedBy = 'end';
+      this.message = '终局';
+      return false;
+    }
     this.startKyoku();
     return true;
+  }
+
+  /**
+   * 最终顺位与点数结算。
+   *
+   * 计算方式（雀魂口径）：
+   *   最终得分 = (持有点 - 返点) / 1000 + 顺位马
+   * 四麻：返点 30000，顺位马 +15 / +5 / -5 / -15
+   * 三麻：返点 40000，顺位马 +15 / +5 / -15
+   * 同点时按离庄家远的先（座次顺序）排名。
+   */
+  standings() {
+    const returnPoint = this.playerCount === 3 ? 40000 : 30000;
+    const uma = this.playerCount === 3 ? [15, 5, -15] : [15, 5, -5, -15];
+    const list = this.players.map((p, seat) => ({ seat, score: p.score, name: this.seatName(seat) }));
+    list.sort((a, b) => b.score - a.score || a.seat - b.seat);
+    list.forEach((x, i) => {
+      x.rank = i + 1;
+      x.uma = uma[i];
+      // 千点单位，(持有点 - 返点) / 1000 + 顺位马
+      x.pt = Math.round(((x.score - returnPoint) / 1000 + x.uma) * 10) / 10;
+    });
+    return list;
   }
 
   /** 是否听牌（手牌 13-3m 或 14-3m 都能判断） */

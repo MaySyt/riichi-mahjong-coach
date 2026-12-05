@@ -949,6 +949,7 @@ const DEFAULT_SETTINGS = {
   sfx: true,
   dailyGoal: 20,
   sanmaTsumo: 'split',
+  renhou: false,
 };
 
 function loadSettings() {
@@ -1108,7 +1109,15 @@ function bindSettings() {
       flash(`三麻自摸结算已改为「${e.target.selectedOptions?.[0]?.textContent || e.target.value}」（下局生效）`);
     };
   }
-  // 导出数据
+  // 人和（RCR 扩展 5 番役）
+  if ($('renhouOn')) {
+    $('renhouOn').checked = !!settings.renhou;
+    $('renhouOn').onchange = (e) => {
+      settings.renhou = !!e.target.checked;
+      saveSettings(settings);
+      flash(settings.renhou ? '已启用人和（RCR 5 番，下局生效）' : '已关闭人和（下局生效）');
+    };
+  }
   $('exportData').onclick = () => {
     const data = {
       exportedAt: new Date().toISOString(),
@@ -1786,7 +1795,12 @@ let sim = null;
 
 function startSim(playerCount) {
   // 把设置里的三麻自摸口径带进规则集
-  sim = new SimGame(playerCount, { rules: { sanmaTsumo: settings.sanmaTsumo || 'split' } });
+  sim = new SimGame(playerCount, {
+    rules: {
+      sanmaTsumo: settings.sanmaTsumo || 'split',
+      renhou: !!settings.renhou,
+    },
+  });
   $('simTitle').textContent = playerCount === 3 ? '三麻模拟' : '四麻模拟';
   renderSim();
 }
@@ -1976,9 +1990,15 @@ function renderSim() {
     } else {
       detail += `<div class="hint" style="width:100%;margin-top:10px">对局全部结束，点「重开」再来一局。</div>`;
     }
-    // 顺位
-    const ranked = sim.players.map((p, i) => ({ i, s: p.score })).sort((a, b) => b.s - a.s);
-    detail += `<div class="hint" style="width:100%;margin-top:8px">当前顺位：${ranked.map((r, k) => `${k + 1}位 ${sim.seatName(r.i)} ${r.s}`).join(' · ')}</div>`;
+    // 顺位与点数结算（终局时给出最终顺位表）
+    if (sim.finishedBy === 'end' && typeof sim.standings === 'function') {
+      const rows = sim.standings().map((r) => `${r.rank}位 ${r.name} ${r.score} 点（${r.pt >= 0 ? '+' : ''}${r.pt}）`);
+      detail += `<div class="hint" style="width:100%;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">
+        <b>最终顺位</b>（持有点 + 顺位马）<br>${rows.join('<br>')}</div>`;
+    } else {
+      const ranked = sim.players.map((p, i) => ({ i, s: p.score })).sort((a, b) => b.s - a.s);
+      detail += `<div class="hint" style="width:100%;margin-top:8px">当前顺位：${ranked.map((r, k) => `${k + 1}位 ${sim.seatName(r.i)} ${r.s}`).join(' · ')}</div>`;
+    }
     $('simClaimOpts').innerHTML = detail;
     const nb = $('simNextRound');
     if (nb) nb.onclick = () => {

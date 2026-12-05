@@ -303,13 +303,27 @@ check('模拟对局有手牌或已结束', () => {
 // 真打几手：验证定时器链能把对局推进下去，且不出现内部错误
 let played = 0;
 let internalError = '';
-for (let n = 0; n < 40 && played < 12; n++) {
+for (let n = 0; n < 80 && played < 12; n++) {
+  // 有鸣牌邀请时先点「过」，否则永远等不到自己的回合
+  const claimBox = $('simClaim');
+  const claimBtns = [...($('simClaimOpts')?.children || [])].filter((e) => typeof e.onclick === 'function');
+  if (claimBox && !claimBox.classList.contains('hidden') && claimBtns.length) {
+    const passBtn = claimBtns.find((b) => /过/.test(String(b.textContent || '')));
+    if (passBtn) {
+      passBtn.onclick();
+      await tick(200);
+      continue;
+    }
+  }
   const hb = $('simHand');
   const els = [...(hb?.children || [])].filter((e) => typeof e.onclick === 'function');
-  if (!els.length) break;
+  if (!els.length) {
+    await tick(150);
+    continue;
+  }
   els[0].onclick();
   played++;
-  await tick(180);
+  await tick(200);
   const msg = $('simMsg')?.textContent || '';
   if (/内部错误|渲染出错/.test(msg)) { internalError = msg; break; }
   // 已经结束或进入下一局就停

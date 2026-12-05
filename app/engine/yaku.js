@@ -225,7 +225,8 @@ function countDora(ctx, counts) {
   if (ctx.isRiichi || ctx.isDoubleRiichi) {
     for (const ind of ctx.uraIndicators) n += counts[doraFromIndicator(ind)];
   }
-  return n + ctx.redCount;
+  // 额外宝牌：三麻拔北每张算 1 张宝牌（不由手牌张数推导，所以直接加）
+  return n + ctx.redCount + (ctx.extraDora || 0);
 }
 
 /**
