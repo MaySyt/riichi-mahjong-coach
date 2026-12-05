@@ -597,7 +597,7 @@ export class SimGame {
     this.log.push({ type: 'tsumo', seat, result });
   }
 
-  /** 多家和牌：按雀魂规则全部结算，场供归头跳家 */
+  /** 多家和牌：每位和牌者都从放铳者收全额 + 本场；立直棒优先还给立直过的和牌者，其余归最近的和牌者 */
   finishMultiRon(winners, fromSeat, tile) {
     // 包牌：单家和且成立大三元/大四喜时走特殊结算
     if (winners.length === 1 && winners[0].result.paoSeat >= 0) {
@@ -619,12 +619,18 @@ export class SimGame {
       // 每位和牌者都从放铳者收全额 + 本场
       this.players[w.seat].score += res.points + honbaTotal;
       this.players[fromSeat].score -= res.points + honbaTotal;
-      // 场供与立直棒归头跳家
-      if (i === 0) {
-        this.players[w.seat].score += this.kyotaku * 1000;
-        this.kyotaku = 0;
+    }
+    // 立直棒：RCR 4.1「Riichi declarers that win always get their riichi bet back」，
+    // 剩下的立直棒与场供归离放铳者最近的赢家（winners[0] 已按座次排好）
+    let sticks = this.kyotaku;
+    for (const w of winners) {
+      if (sticks > 0 && this.players[w.seat].riichi) {
+        this.players[w.seat].score += 1000;
+        sticks -= 1;
       }
     }
+    if (sticks > 0) this.players[winners[0].seat].score += sticks * 1000;
+    this.kyotaku = 0;
     const names = winners.map((w) => this.seatName(w.seat)).join('、');
     this.message = winners.length > 1
       ? `${names} 同时荣和（${winners.map((w) => w.result.han + '番').join('/')}）`

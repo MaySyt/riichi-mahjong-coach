@@ -221,10 +221,23 @@ node tests/ui.test.mjs      # 最小 DOM 垫片下跑通 8 种练法与错题重
 
 ### 与 RCR 2016 的差异
 
-本项目的默认规则是「雀姬 Sakura」风格，和 [RCR 2016（World Riichi Championship 规则）](https://breizhmahjong.fr/wp-content/uploads/2015/11/RCR_2016_trad-chinoise.pdf) 有两处**故意不同**，`tests/rcr.test.mjs` 把两边的行为都固定下来了：
+本项目的默认规则是「雀姬 Sakura」风格。RCR 的 PDF 原版无法直接抓取，本项目对照的是 EMA 公布的 RCR 2016 英文正文（[分章全文](https://ooyamaneko.net/en/mahjong/bookcmp/view.php?book=RCR_2016&chap=)）与 [riichi.wiki 的 RCR 条目](https://riichi.wiki/EMA_Riichi_Competition_Rules)，`tests/rcr.test.mjs` 把能对上的条款都写成了断言。
 
-- **食替**：本项目禁止（和牌后不能打回你刚吃/碰的那张同牌、也不能打它的筋），RCR 允许「After calling Pon or Chii, any tile may be discarded by the caller」。要改回 RCR 行为就删掉 `app/sim.js` 里 `kuikaeForbidden` 的相关检查。
-- **双响**：本项目是「全部结算」，RCR 竞技规则是头跳（近家优先）。双响时供托与本场只归离放铳者最近的赢家。
+**一致的部分**（有断言固定）：立直宣言牌被荣和则立直不成立（燕返）；立直后只能摸切；舍牌振听 / 同巡振听 / 立直振听；自摸本场每家 +100、荣和 +300（RCR 4.1）；门清荣和 30 符起、七对子 25 符、平和自摸 20 符；4 番 30 符不切上满贯；多家和牌时放铳者分别结算、每位赢家都拿本场；立直棒优先还给立直过的和牌者，其余归离放铳者最近的赢家。
+
+**故意保留的差异**（都是「雀姬 / 天凤」的常见做法，RCR 2016 已经去掉或改掉）：
+
+| 项目 | 本项目 | RCR 2016 |
+| --- | --- | --- |
+| 食替 | 禁止（不能打回刚鸣的那张及其筋） | 允许「any tile may be discarded by the caller」 |
+| 双响 | 多家都结算（与 RCR 一致；天凤/WRC 是头跳） | 允许多家和牌 |
+| 13 番以上 | 数え役满（役满） | 三倍满 |
+| 赤宝牌 | 有（三张赤 5） | 2016 版已取消 |
+| 途中流局 | 九种九牌 / 四风连打 / 四家立直 / 四杠散了 | 取消 |
+| 流局满贯 | 有 | 取消 |
+| 立直条件 | 点数必须 ≥ 1000 | 「may declare Riichi with any score」 |
+
+想完全按 RCR 打，把 `app/sim.js` 里 `kuikaeForbidden` 的检查删掉、把 `app/engine/rules.js` 的 `kuitan` 之外的开关按上表调一下即可，测试里的对照断言会告诉你哪条变了。
 
 ---
 

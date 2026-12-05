@@ -154,7 +154,9 @@ function tilesOf(handStr) {
 }
 
 {
-  // 差异②：RCR 竞技规则双响「头跳」，本项目按雀魂「全部结算，供托归头跳」
+  // RCR 4.1：双响时放铳者分别与每位和牌者结算，本场点数每家都算；
+  // 立直棒「和牌者若是立直方拿回自己那根，剩下的归离放铳者最近的赢家」。
+  // 本项目与此一致（天凤 / WRC 是头跳，只剩最近的一家，见 README 的差异表）
   const g = new SimGame(4, { sync: true });
   g.dealer = 0;
   g.turnSeat = 1;
@@ -169,11 +171,31 @@ function tilesOf(handStr) {
     : null);
   const before = g.players.map((p) => p.score);
   g.discard(1, 26);
-  // 放铳者是 seat 1，按座次从他下家数（2 → 3 → 0），头跳是 seat 2
-  eq('差异②双响：头跳（放铳者下家方向最近）拿到供托', g.players[2].score - before[2], 3900 + 2000);
-  eq('差异②双响：第二家也结算', g.players[0].score - before[0], 3900);
-  eq('差异②双响：供托只给头跳，清空', g.kyotaku, 0);
-  eq('差异②双响：放铳者付两家', g.players[1].score - before[1], -7800);
+  // 放铳者是 seat 1，从下家方向数 2 → 3 → 0，最近的赢家是 seat 2
+  eq('双响：两位赢家都结算（RCR 允许多数和牌）', g.players[0].score - before[0], 3900);
+  eq('双响：最近的赢家拿供托', g.players[2].score - before[2], 3900 + 2000);
+  eq('双响：供托清空', g.kyotaku, 0);
+  eq('双响：放铳者分别付两家', g.players[1].score - before[1], -7800);
+}
+
+{
+  // RCR 4.1：立直过的和牌者先拿回自己的立直棒，剩下的才归最近的赢家
+  const g = new SimGame(4, { sync: true });
+  g.dealer = 0;
+  g.turnSeat = 1;
+  g.phase = 'discard';
+  g.players[1].hand = tilesOf('147m147p147s1z2z9s');
+  g.kyotaku = 2;
+  g.players.forEach((p) => { p.score = 25000; });
+  g.players[0].riichi = true; // 远家也立直了，且这次和牌
+  g.checkWin = (seat) => (seat === 0 || seat === 2
+    ? { agari: true, ok: true, han: 2, fu: 30, points: 2000, yaku: ['立直 1番', '断幺九 1番'], yakumanCount: 0, isDealer: seat === g.dealer, isTsumo: false, paoSeat: -1 }
+    : null);
+  const before = g.players.map((p) => p.score);
+  g.discard(1, 26);
+  eq('双响：立直的和牌者拿回自己的立直棒', g.players[0].score - before[0], 2000 + 1000);
+  eq('双响：剩下的立直棒归最近的赢家', g.players[2].score - before[2], 2000 + 1000);
+  eq('双响：立直棒清空', g.kyotaku, 0);
 }
 
 console.log(`rcr.test.mjs: ${pass} 通过, ${fails.length} 失败`);
