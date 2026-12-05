@@ -1,0 +1,19 @@
+# 构建产物
+build/
+dist/
+tmp/
+android/build/
+android/res/
+*.apk
+*.idsig
+*.bundle
+*.keystore
+*.jks
+
+# 依赖
+node_modules/
+
+# 系统
+.DS_Store
+Thumbs.db
+*.log
