@@ -72,6 +72,12 @@ internal static class Program
                     if (!ok) bad++;
                     Console.WriteLine(string.Format("{0} {1,-20} status={2} bytes={3} {4}", ok ? "PASS" : "FAIL", path, status, len, ct));
                 }
+
+                // 内容对版：确认打进 exe 的资源是最新代码（防止拿旧 app.zip 打包）
+                bad += ExpectContains(port, "/sim.js", "applyYanagiri");
+                bad += ExpectContains(port, "/sim.js", "_tsumoPayMap");
+                bad += ExpectContains(port, "/engine/rules.js", "sanmaTsumo");
+                bad += ExpectContains(port, "/lessons.js", "燕返");
                 listener.Stop();
                 Console.WriteLine(bad == 0 ? "selfcheck: 全部通过" : "selfcheck: " + bad + " 项失败");
                 return bad == 0 ? 0 : 1;
@@ -275,6 +281,39 @@ internal static class Program
     /* ---------------- 工具 ---------------- */
 
     /// <summary>自检用：进程内发一个 GET，返回 body 长度，head 里带状态行与头。</summary>
+    private static int ExpectContains(int port, string path, string needle)
+    {
+        string head;
+        string body = SelfFetchText(port, path, out head);
+        bool ok = body != null && body.Contains(needle);
+        Console.WriteLine(string.Format("{0} {1,-20} contains \"{2}\"", ok ? "PASS" : "FAIL", path, needle));
+        return ok ? 0 : 1;
+    }
+
+    private static string SelfFetchText(int port, string path, out string head)
+    {
+        head = "";
+        using (var c = new TcpClient())
+        {
+            c.Connect(IPAddress.Loopback, port);
+            using (NetworkStream ns = c.GetStream())
+            {
+                byte[] req = Encoding.ASCII.GetBytes("GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+                ns.Write(req, 0, req.Length);
+                ns.Flush();
+                var ms = new MemoryStream();
+                var buf = new byte[8192];
+                int n;
+                while ((n = ns.Read(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, n);
+                byte[] all = ms.ToArray();
+                int split = IndexOfHeaderEnd(all);
+                int headLen = split < 0 ? all.Length : split + 4;
+                head = Encoding.ASCII.GetString(all, 0, headLen);
+                return Encoding.UTF8.GetString(all, headLen, all.Length - headLen);
+            }
+        }
+    }
+
     private static int SelfFetch(int port, string path, out string head)
     {
         head = "";

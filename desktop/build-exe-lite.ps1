@@ -83,6 +83,19 @@ $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
   (Join-Path $root 'desktop\lite\Program.cs')
 if ($LASTEXITCODE -ne 0) { throw "csc 编译失败" }
 
+# ---------- 4. 顺带编译一个控制台版自检程序（--selfcheck 进程内验证资源与服务）----------
+$self = Join-Path $bd 'selfcheck.exe'
+& $csc /nologo /target:exe /platform:anycpu /optimize+ /warn:0 `
+  /out:$self `
+  /r:"$fw\System.IO.Compression.dll" `
+  /r:"$fw\System.IO.Compression.FileSystem.dll" `
+  /r:"$fw\System.Windows.Forms.dll" `
+  /r:"$fw\System.Drawing.dll" `
+  /resource:"$zipPath,app.zip" `
+  (Join-Path $root 'desktop\lite\Program.cs')
+if ($LASTEXITCODE -ne 0) { throw "自检程序编译失败" }
+
 Write-Host ""
 Write-Host "EXE 产出：$exe"
 Write-Host ("大小：{0:N2} MB" -f ((Get-Item $exe).Length / 1MB))
+Write-Host "自检：powershell -NoProfile -ExecutionPolicy Bypass -File desktop\verify-exe.ps1"

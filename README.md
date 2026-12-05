@@ -219,6 +219,14 @@ node tests/ui.test.mjs      # 最小 DOM 垫片下跑通 8 种练法与错题重
 
 `tests/ui.test.mjs` 用自写的极简 DOM 垫片加载 `app/main.js`，不需要 jsdom/浏览器。
 
+打包产物也能自检（不需要真的打开窗口）：
+
+```bash
+powershell -NoProfile -ExecutionPolicy Bypass -File desktop\verify-exe.ps1
+```
+
+它运行 `build\exe-lite\selfcheck.exe --selfcheck <端口>`，在进程内自己请求 `/index.html`、`/main.js`、`/engine/yaku.js`、`/tiles/00.png` 等资源，检查状态码、MIME、404 与目录穿越防护，并断言打进去的 `sim.js` / `engine/rules.js` / `lessons.js` 里含有本轮新增的代码（`applyYanagiri`、`_tsumoPayMap`、`sanmaTsumo`、燕返文案），防止拿旧 `app.zip` 打包。
+
 ### 与 RCR 2016 的差异
 
 本项目的默认规则是「雀姬 Sakura」风格。RCR 的 PDF 原版无法直接抓取，本项目对照的是 EMA 公布的 RCR 2016 英文正文（[分章全文](https://ooyamaneko.net/en/mahjong/bookcmp/view.php?book=RCR_2016&chap=)）与 [riichi.wiki 的 RCR 条目](https://riichi.wiki/EMA_Riichi_Competition_Rules)，`tests/rcr.test.mjs` 把能对上的条款都写成了断言。
