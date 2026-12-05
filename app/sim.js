@@ -62,8 +62,11 @@ function makeRedSet(playerCount) {
 export class SimGame {
   constructor(playerCount = 4, opts = {}) {
     this.playerCount = playerCount;
-    this.sync = !!opts.sync; // 同步模式：AI 立即行动（测试用）
+    this.sync = !!opts.sync;
+    this.debug = !!opts.debug || (typeof process !== 'undefined' && !!process.env.SIM_DEBUG); // 同步模式：AI 立即行动（测试用）
     this.rules = { ...RULES, ...(opts.rules || {}) };
+    // AI 思考时间（毫秒），由设置页的「AI 出牌速度」换算
+    this.aiDelay = Math.max(0, Number(opts.aiDelay ?? 20));
     // 场次设置
     this.tonpuu = playerCount === 3; // 三麻默认打东风战（简化）
     this.players = [];
@@ -184,6 +187,19 @@ export class SimGame {
     return 27 + (seat - this.dealer + this.playerCount) % this.playerCount;
   }
 
+  /** 调试用：检查每家手牌张数是否合法（SIM_DEBUG=1 时启用） */
+  _check(tag) {
+    if (!this.debug) return;
+    for (let i = 0; i < this.players.length; i++) {
+      const p = this.players[i];
+      const base = 13 - 3 * p.melds.length;
+      const n = p.hand.length;
+      if (n !== base && n !== base + 1) {
+        throw new Error(`HANDSIZE@${tag} seat=${i} hand=${n} base=${base} melds=${p.melds.length} phase=${this.phase} turnSeat=${this.turnSeat} over=${this.over}`);
+      }
+    }
+  }
+
   /* ============ 摸牌 ============ */
 
   /** 摸岭上牌（杠/拔北后） */
@@ -201,6 +217,7 @@ export class SimGame {
     p.drawn = t;
     this.phase = 'discard';
     this.message = this.turnSeat === this.me ? '岭上摸牌，请打出一张' : `${this.seatName(this.turnSeat)}岭上摸牌`;
+    this._check('drawRinshan');
     const tsumo = this.checkWin(this.turnSeat, t, true);
     if (tsumo && tsumo.ok) {
       this.finishTsumo(this.turnSeat, tsumo);
@@ -208,7 +225,7 @@ export class SimGame {
     }
     if (this.turnSeat !== this.me) {
       if (this.sync) this.aiDiscard(this.turnSeat);
-      else this._later(() => this.aiDiscard(this.turnSeat), 20);
+      else this._later(() => this.aiDiscard(this.turnSeat), this.aiDelay);
     }
   }
 
@@ -232,6 +249,7 @@ export class SimGame {
     p.drawn = t;
     this.phase = 'discard';
     this.message = this.turnSeat === this.me ? '你摸牌了，请打出一张' : `${this.seatName(this.turnSeat)}摸牌`;
+    this._check('draw');
 
     // 三麻：摸到北可拔北
     if (this.playerCount === 3 && t === 30 && this.turnSeat === this.me) {
@@ -249,7 +267,7 @@ export class SimGame {
     // AI 自动打牌
     if (this.turnSeat !== this.me) {
       if (this.sync) this.aiDiscard(this.turnSeat);
-      else this._later(() => this.aiDiscard(this.turnSeat), 20);
+      else this._later(() => this.aiDiscard(this.turnSeat), this.aiDelay);
     }
   }
 
@@ -263,11 +281,16 @@ export class SimGame {
     const idx = p.hand.indexOf(tile);
     if (idx < 0) return false;
 
-    // 食替禁止：鸣牌后的第一次打牌（雀魂/天凤均禁止）
-    if (this.kuikaeForbidden && this.kuikaeForbidden.length
+    // 食替禁止：鸣牌后的第一次打牌（雀魂/天凤均禁止，可在设置里关掉）
+    if (this.rules.kuikae !== false && this.kuikaeForbidden && this.kuikaeForbidden.length
         && this.kuikaeForbidden.includes(this.norm(tile))) {
-      this.message = '食替：鸣牌后不能立即打出这张牌';
-      return false;
+      // 防止死锁：如果手上其他牌也全在禁止名单里（4 副露时只剩两张），
+      // 那就只能允许打出这张，否则这一局没法继续。
+      const alternative = p.hand.some((x) => x !== tile && !this.kuikaeForbidden.includes(this.norm(x)));
+      if (alternative) {
+        this.message = '食替：鸣牌后不能立即打出这张牌';
+        return false;
+      }
     }
 
     // 立直后锁牌：宣言那一巡可以从手里选一张保持听牌的打法，之后只能摸切
@@ -301,6 +324,7 @@ export class SimGame {
     }
     this.lastDiscard = { seat, tile, turn: this.turnCount };
     this.eventLog.push({ type: 'dahai', seat, tile });
+    this._check('discard');
 
     this.turnCount += 1;
     // 第一巡打牌记录（九种九牌判定）
@@ -1219,6 +1243,7 @@ export class SimGame {
     this.rinshanFlag = false;
     this.turnCount += 1;
     this.message = seat === this.me ? '你鸣牌了，请打出一张' : `${this.seatName(seat)}鸣牌了`;
+    this._check('enterDiscard');
   }
 
   /**
@@ -1310,11 +1335,11 @@ export class SimGame {
       }
       if (this.phase === 'discard') {
         if (this.sync) this.aiDiscard(claim.seat);
-        else this._later(() => this.aiDiscard(claim.seat), 60);
+        else this._later(() => this.aiDiscard(claim.seat), this.aiDelay);
       }
     };
     if (this.sync) run();
-    else this._later(run, 120);
+    else this._later(run, this.aiDelay + 60);
     return true;
   }
 
@@ -1335,7 +1360,7 @@ export class SimGame {
   scheduleDraw(rinshan = false) {
     const fn = () => (rinshan ? this.drawRinshan() : this.draw());
     if (this.sync) fn();
-    else this._later(fn, 50);
+    else this._later(fn, this.aiDelay);
   }
 
   doNorth() {

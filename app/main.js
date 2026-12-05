@@ -7,7 +7,7 @@ import { generateScoreQuestion, scoreOptions } from './scoreQuiz.js';
 import { generateMeldQuestion, evaluateMeld, explainMeld } from './meld.js';
 import { withValue } from './value.js';
 import { scoreDiscard, scoreDefense, scoreScoreQuiz, scoreTenpai, scoreRiichi, TIER_TEXT } from './scoring.js';
-import { LESSONS } from './lessons.js';
+import { LESSONS, LEVELS, lessonById, levelById } from './lessons.js';
 import { EfficiencyRun } from './efficiency.js';
 import { generateValueQuestion } from './valueQuiz.js';
 import { generateMeldedQuestion } from './meldedAttack.js';
@@ -93,8 +93,13 @@ function renderHand(counts) {
   box.innerHTML = '';
   const order = [];
   for (let i = 0; i < 34; i++) for (let k = 0; k < counts[i]; k++) order.push(i);
+  let prevSuit = -1;
   for (const idx of order) {
-    const el = tileImg(idx, { small: true });
+    const s = suitOf(idx);
+    const el = tileImg(idx);
+    // 万 / 筒 / 索 / 字 之间留一点缝，方便一眼看出花色分组
+    if (prevSuit !== -1 && s !== prevSuit) el.style.marginLeft = '7px';
+    prevSuit = s;
     box.appendChild(el);
   }
 }
@@ -950,6 +955,12 @@ const DEFAULT_SETTINGS = {
   dailyGoal: 20,
   sanmaTsumo: 'split',
   renhou: false,
+  kiriageMangan: false,
+  doubleYakuman: true,
+  nagashiMangan: true,
+  kuikae: true,
+  reduceMotion: false,
+  aiSpeed: 50,
 };
 
 function loadSettings() {
@@ -974,6 +985,7 @@ function applySettings() {
   const body = document.body;
   body.classList.remove('theme-light', 'theme-green', 'theme-warm');
   if (settings.theme && settings.theme !== 'dark') body.classList.add('theme-' + settings.theme);
+  body.classList.toggle('reduce-motion', !!settings.reduceMotion);
   document.documentElement.style.setProperty('--accent', settings.accent || DEFAULT_SETTINGS.accent);
   document.documentElement.style.setProperty('--tile-scale', (settings.tileScale || 100) / 100);
 
@@ -994,11 +1006,18 @@ function applySettings() {
 function bindSettings() {
   if (!$('themeRow')) return;
   // 主题
+  const markTheme = () => {
+    document.querySelectorAll('#themeRow [data-theme]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.theme === (settings.theme || 'dark'));
+    });
+  };
+  markTheme();
   document.querySelectorAll('#themeRow [data-theme]').forEach((b) => {
     b.onclick = () => {
       settings.theme = b.dataset.theme;
       saveSettings(settings);
       applySettings();
+      markTheme();
       flash('已切换主题');
     };
   });
@@ -1118,6 +1137,47 @@ function bindSettings() {
       flash(settings.renhou ? '已启用人和（RCR 5 番，下局生效）' : '已关闭人和（下局生效）');
     };
   }
+
+  // 其余对局规则开关
+  const ruleSwitches = [
+    ['kiriageMangan', '切上满贯'],
+    ['doubleYakuman', '双倍役满'],
+    ['nagashiMangan', '流局满贯'],
+    ['kuikae', '禁止食替'],
+  ];
+  for (const [key, label] of ruleSwitches) {
+    const el = $(key === 'kuikae' ? 'kuikaeOn' : key);
+    if (!el) continue;
+    el.checked = key === 'kuikae' ? settings.kuikae !== false : !!settings[key];
+    el.onchange = (e) => {
+      settings[key] = !!e.target.checked;
+      saveSettings(settings);
+      flash(`${label}已${e.target.checked ? '开启' : '关闭'}（下局生效）`);
+    };
+  }
+
+  // 减少动效
+  if ($('reduceMotion')) {
+    $('reduceMotion').checked = !!settings.reduceMotion;
+    $('reduceMotion').onchange = (e) => {
+      settings.reduceMotion = !!e.target.checked;
+      saveSettings(settings);
+      applySettings();
+      flash(settings.reduceMotion ? '已关闭动画' : '已开启动画');
+    };
+  }
+
+  // AI 出牌速度：0（很慢）~100（很快）
+  const aiLabel = (v) => (v < 30 ? '慢' : v > 70 ? '快' : '正常');
+  if ($('aiSpeed')) {
+    $('aiSpeed').value = settings.aiSpeed ?? 50;
+    $('aiSpeedVal').textContent = aiLabel(settings.aiSpeed ?? 50);
+    $('aiSpeed').oninput = (e) => {
+      settings.aiSpeed = Number(e.target.value);
+      $('aiSpeedVal').textContent = aiLabel(settings.aiSpeed);
+      saveSettings(settings);
+    };
+  }
   $('exportData').onclick = () => {
     const data = {
       exportedAt: new Date().toISOString(),
@@ -1135,6 +1195,46 @@ function bindSettings() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     flash('已导出');
   };
+
+  // 导入备份
+  if ($('importData') && $('importFile')) {
+    $('importData').onclick = () => $('importFile').click();
+    $('importFile').onchange = (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result));
+          if (Array.isArray(data.history)) {
+            state.history.length = 0;
+            state.history.push(...data.history.slice(0, 300));
+            saveHistory();
+          }
+          if (Array.isArray(data.wrongPool)) {
+            localStorage.setItem(WRONG_KEY, JSON.stringify(data.wrongPool.slice(0, 200)));
+          }
+          if (data.days && typeof data.days === 'object') {
+            const st = loadStore() || {};
+            st.days = data.days;
+            localStorage.setItem(STORE_KEY, JSON.stringify(st));
+          }
+          if (data.settings && typeof data.settings === 'object') {
+            settings = { ...DEFAULT_SETTINGS, ...data.settings };
+            saveSettings(settings);
+            applySettings();
+            bindSettingsValues();
+          }
+          renderStats();
+          flash('数据已导入');
+        } catch {
+          flash('导入失败：不是有效的备份文件');
+        }
+      };
+      reader.readAsText(f);
+    };
+  }
+  if ($('appVersion')) $('appVersion').textContent = '1.1';
 
   // 重置
   $('resetPractice').onclick = () => {
@@ -1171,6 +1271,20 @@ function bindSettingsValues() {
   $('tileScaleVal').textContent = settings.tileScale + '%';
   $('defaultMode').value = settings.defaultMode;
   $('dailyGoal').value = settings.dailyGoal;
+  if ($('sanmaTsumo')) $('sanmaTsumo').value = settings.sanmaTsumo || 'split';
+  if ($('renhouOn')) $('renhouOn').checked = !!settings.renhou;
+  if ($('kiriageMangan')) $('kiriageMangan').checked = !!settings.kiriageMangan;
+  if ($('doubleYakuman')) $('doubleYakuman').checked = !!settings.doubleYakuman;
+  if ($('nagashiMangan')) $('nagashiMangan').checked = !!settings.nagashiMangan;
+  if ($('kuikaeOn')) $('kuikaeOn').checked = settings.kuikae !== false;
+  if ($('reduceMotion')) $('reduceMotion').checked = !!settings.reduceMotion;
+  if ($('aiSpeed')) {
+    $('aiSpeed').value = settings.aiSpeed ?? 50;
+    $('aiSpeedVal').textContent = settings.aiSpeed < 30 ? '慢' : settings.aiSpeed > 70 ? '快' : '正常';
+  }
+  document.querySelectorAll('#themeRow [data-theme]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.theme === (settings.theme || 'dark'));
+  });
 }
 
 function flash(msg) {
@@ -1230,15 +1344,58 @@ function tileOrHand(handStr) {
   return box;
 }
 
-function renderLearnList() {
+let learnLevelId = 'intro';
+
+/** 学习页：一层一个列表，不把 12 章堆在一起 */
+function renderLearnList(levelId) {
+  if (levelId) learnLevelId = levelId;
+  const level = levelById(learnLevelId);
   const box = $('learnList');
-  box.innerHTML = '<h2>选一章开始学</h2>';
-  for (const lesson of LESSONS) {
+  box.classList.remove('hidden');
+  $('learnDetail').classList.add('hidden');
+  box.innerHTML = '';
+
+  const head = document.createElement('div');
+  head.className = 'learnHead';
+  head.innerHTML = '<h2>系统学一遍日麻</h2><p>四个阶段 · 12 章 · 每章都带牌例与查表</p>';
+  box.appendChild(head);
+
+  const bar = document.createElement('div');
+  bar.className = 'levelBar';
+  for (const lv of LEVELS) {
+    const b = document.createElement('button');
+    b.className = `levelBtn${lv.id === level.id ? ' on' : ''}`;
+    b.innerHTML = `<span class="lvIcon">${lv.icon}</span><span class="lvName">${lv.title}</span><span class="lvNum">${lv.lessons.length} 章</span>`;
+    b.onclick = () => renderLearnList(lv.id);
+    bar.appendChild(b);
+  }
+  box.appendChild(bar);
+
+  const meta = document.createElement('div');
+  meta.className = 'levelMeta';
+  meta.innerHTML = `<b>${level.icon} ${level.title}</b><span>${level.sub}</span>`;
+  box.appendChild(meta);
+
+  const list = document.createElement('div');
+  list.className = 'lessonList';
+  for (const id of level.lessons) {
+    const lesson = lessonById(id);
+    if (!lesson) continue;
     const item = document.createElement('div');
     item.className = 'lessonItem';
-    item.innerHTML = `<span class="lc">${lesson.icon}</span><span class="lt">${lesson.title}</span><span class="la">›</span>`;
+    item.innerHTML = `<span class="lc">${lesson.icon}</span><span class="lt">${lesson.title}</span><span class="ls">${lesson.sections.length} 节</span><span class="la">›</span>`;
     item.onclick = () => renderLesson(lesson);
-    box.appendChild(item);
+    list.appendChild(item);
+  }
+  box.appendChild(list);
+
+  const next = LEVELS[LEVELS.findIndex((l) => l.id === level.id) + 1];
+  if (next) {
+    const tip = document.createElement('div');
+    tip.className = 'learnNext';
+    tip.innerHTML = `下一阶段：<b>${next.icon} ${next.title}</b> — ${next.sub}`;
+    tip.onclick = () => renderLearnList(next.id);
+    box.appendChild(tip);
   }
 }
 
@@ -1255,6 +1412,17 @@ function renderLesson(lesson) {
       if (b.type === 'p') html += `<div class="para">${b.text}</div>`;
       else if (b.type === 'list') html += `<ul class="paraList">${b.items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
       else if (b.type === 'tiles') html += `<div class="tileRow" data-hand="${b.hand}"><div class="tileLabel">${b.label || ''}</div></div>`;
+      else if (b.type === 'hands') {
+        html += (b.items || []).map((it) => `<div class="tileRow" data-hand="${it.hand}"><div class="tileLabel">${it.label || ''}</div></div>`).join('');
+      } else if (b.type === 'table') {
+        const head = (b.head || []).map((h) => `<th>${h}</th>`).join('');
+        const rows = (b.rows || []).map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('');
+        html += `<div class="lessonTableWrap"><table class="lessonTable"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      } else if (b.type === 'note') {
+        html += `<div class="lessonNote"><b>${b.title || '提示'}</b><span>${b.text}</span></div>`;
+      } else if (b.type === 'figure') {
+        html += `<figure class="lessonFig">${b.svg || ''}${b.caption ? `<figcaption>${b.caption}</figcaption>` : ''}</figure>`;
+      }
     }
   }
   html += '</div>';
@@ -1266,7 +1434,7 @@ function renderLesson(lesson) {
   });
   $('learnBack').onclick = () => {
     $('learnDetail').classList.add('hidden');
-    $('learnList').classList.remove('hidden');
+    renderLearnList();
   };
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1794,11 +1962,18 @@ function renderMeldedQuestion(forced) {
 let sim = null;
 
 function startSim(playerCount) {
-  // 把设置里的三麻自摸口径带进规则集
+  // 把设置里的规则开关带进对局，并按 AI 速度换算思考时间
+  const spd = Number(settings.aiSpeed ?? 50);
+  const aiDelay = Math.round(20 + (100 - spd) * 5); // 0 → 520ms，50 → 270ms，100 → 20ms
   sim = new SimGame(playerCount, {
+    aiDelay,
     rules: {
       sanmaTsumo: settings.sanmaTsumo || 'split',
       renhou: !!settings.renhou,
+      kiriageMangan: !!settings.kiriageMangan,
+      doubleYakuman: !!settings.doubleYakuman,
+      nagashiMangan: !!settings.nagashiMangan,
+      kuikae: settings.kuikae !== false,
     },
   });
   $('simTitle').textContent = playerCount === 3 ? '三麻模拟' : '四麻模拟';

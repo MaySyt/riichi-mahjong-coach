@@ -3,219 +3,128 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>日麻教练</title>
-<style>
-:root{
-  --bg:#0f1216; --card:#1a1f27; --card2:#222836; --line:#2e3645;
-  --txt:#e8edf4; --dim:#8b96a8; --accent:#3ea8ff; --good:#41c78a; --bad:#ff6b6b; --warn:#ffb648;
-}
-body.theme-light{
-  --bg:#f2f4f8; --card:#ffffff; --card2:#eef1f6; --line:#d8dee8;
-  --txt:#1b2230; --dim:#5d6b80; --accent:#1878d8;
-}
-body.theme-green{
-  --bg:#0d1a14; --card:#132a1f; --card2:#1a3628; --line:#274d39;
-  --txt:#dff3e6; --dim:#7fa892; --accent:#4ade80;
-}
-body.theme-warm{
-  --bg:#1a1410; --card:#251c15; --card2:#32261c; --line:#4a3729;
-  --txt:#f3e9dd; --dim:#a8927b; --accent:#f0a050;
-}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;font-size:15px;line-height:1.55;padding-bottom:72px}
-header{position:sticky;top:0;z-index:10;background:rgba(15,18,22,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;gap:10px}
-header h1{font-size:16px;margin:0;font-weight:600;flex:1}
-.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#141920;border-top:1px solid var(--line);z-index:20;padding-bottom:env(safe-area-inset-bottom)}
-.tabs button{flex:1;background:none;border:0;color:var(--dim);padding:10px 4px 12px;font-size:12px;font-family:inherit}
-.tabs button.on{color:var(--accent)}
-.tabs .ico{display:block;font-size:18px;margin-bottom:2px}
-main{padding:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
-.card h2{font-size:14px;margin:0 0 10px;color:var(--dim);font-weight:500}
-.hand{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
-.tile{width:38px;height:52px;border-radius:7px;background:#f5f2ea;color:#1a1a1a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:15px;box-shadow:0 2px 0 #b9b4a6;border:1px solid #ddd8cb;user-select:none}
-.tile-img{width:calc(44px * var(--tile-scale, 1));height:calc(60px * var(--tile-scale, 1));border-radius:6px;object-fit:contain;background:#f7f4ec;box-shadow:0 2px 0 #b9b4a6;border:1px solid #d9d3c5;user-select:none;-webkit-user-drag:none}
-.tile-img.pick{cursor:pointer;transition:transform .08s}
-.tile-img.pick:active{transform:translateY(-6px)}
-.tile-img.sel{outline:3px solid var(--accent);transform:translateY(-6px)}
-.tile-img.best{outline:3px solid var(--good)}
-.tile-img.aka{box-shadow:0 2px 0 #b9b4a6, 0 0 0 2px #e4574c inset}
-.tile-img.bad{outline:3px solid var(--bad)}
-.tile-img.inline{width:calc(26px * var(--tile-scale, 1));height:calc(36px * var(--tile-scale, 1));vertical-align:middle;margin:0 2px;box-shadow:none;border-radius:4px}
-.tile-img.small.inline{width:calc(22px * var(--tile-scale, 1));height:calc(30px * var(--tile-scale, 1))}
-.tile-img.small{width:calc(32px * var(--tile-scale, 1));height:calc(44px * var(--tile-scale, 1))}
-.tile .s{font-size:10px;font-weight:500;color:#666;line-height:1}
-.tile.honor{color:#a83232}
-.tile.picked{outline:3px solid var(--accent);transform:translateY(-4px)}
-.tile.dim{opacity:.35}
-.opts{display:flex;flex-wrap:wrap;gap:8px}
-.opt{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;align-items:center;gap:8px;color:var(--txt);font-family:inherit;font-size:15px}
-.opt:disabled{opacity:.75}
-.opt.best{border-color:var(--good);background:rgba(65,199,138,.12)}
-/* 吃碰杠：醒目配色 */
-.act-pon{background:linear-gradient(135deg,#ff6b6b,#e0453f);color:#fff;border:2px solid #ff8f8f;font-weight:700;box-shadow:0 3px 10px rgba(255,80,80,.45)}
-.act-kan{background:linear-gradient(135deg,#c04fd6,#8a2fb0);color:#fff;border:2px solid #d98ae8;font-weight:700;box-shadow:0 3px 10px rgba(180,70,210,.45)}
-.act-chi{background:linear-gradient(135deg,#3ea8ff,#1b6fd0);color:#fff;border:2px solid #7fc4ff;font-weight:700;box-shadow:0 3px 10px rgba(50,140,255,.45)}
-.act-pass{background:var(--card2);color:var(--dim);border:2px solid var(--line);font-weight:600}
-.act-riichi{background:linear-gradient(135deg,#ffb648,#e88b00);color:#2a1800;border:2px solid #ffd98a;font-weight:800;box-shadow:0 3px 12px rgba(255,170,50,.5)}
-.act-dama{background:linear-gradient(135deg,#4c8f6b,#2f5e45);color:#e6fff0;border:2px solid #7fc9a1;font-weight:700}
-.act-north{background:linear-gradient(135deg,#7bd1e8,#3a9fc0);color:#04212c;border:2px solid #b3e8f5;font-weight:800;box-shadow:0 3px 12px rgba(80,180,220,.5)}
-.act-pon:active,.act-kan:active,.act-chi:active{transform:scale(.96)}
-.opt.wrong{border-color:var(--bad);background:rgba(255,107,107,.12)}
-.opt .n{font-size:11px;color:var(--dim)}
-.btn{background:var(--accent);color:#04121f;border:0;border-radius:10px;padding:10px 18px;font-size:15px;font-weight:600;font-family:inherit}
-.btn.ghost{background:var(--card2);color:var(--txt);border:1px solid var(--line);font-weight:500}
-.btn:disabled{opacity:.5}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.verdict{padding:10px 12px;border-radius:10px;margin:12px 0;font-weight:600}
-.verdict.ok{background:rgba(65,199,138,.14);color:var(--good)}
-.verdict.ng{background:rgba(255,107,107,.14);color:var(--bad)}
-.explain{color:#cdd6e3;font-size:14px;white-space:pre-wrap}
-.explain b{color:var(--accent)}
-.bar{height:8px;border-radius:4px;background:#2b3240;overflow:hidden;margin:6px 0}
-.bar i{display:block;height:100%;background:var(--accent)}
-.bar i.g{background:var(--good)}
-.stat{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin:4px 0}
-select,input[type=text]{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:14px}
-input[type=text]{width:100%}
-.hint{font-size:12px;color:var(--dim);line-height:1.5}
-.hidden{display:none}
-/* ---- 动画 ---- */
-@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-@keyframes pop{0%{transform:scale(.9)}60%{transform:scale(1.04)}100%{transform:scale(1)}}
-@keyframes tileIn{from{opacity:0;transform:translateY(-10px) scale(.9)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes flash{0%,100%{box-shadow:0 0 0 0 rgba(62,168,255,0)}50%{box-shadow:0 0 0 6px rgba(62,168,255,.35)}}
-.verdict{animation:fadeUp .22s ease-out}
-#result .verdict{animation:pop .25s ease-out, fadeUp .2s ease-out}
-.tile-img.pick{transition:transform .12s ease, filter .12s ease}
-.tile-img.pick:hover{filter:brightness(1.08)}
-.tile-img.new{animation:tileIn .25s ease-out}
-#hand .tile-img{animation:tileIn .2s ease-out}
-.card{animation:fadeUp .18s ease-out}
-.opt{transition:transform .1s ease, background .15s ease, border-color .15s ease}
-.opt:not(:disabled):active{transform:scale(.96)}
-.act-riichi{animation:flash 1.2s ease-in-out infinite}
-@media (prefers-reduced-motion: reduce){
-  *{animation:none !important;transition:none !important}
-}
-.fnGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.fnBtn{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:16px 12px;text-align:center;color:var(--txt);font-family:inherit;display:flex;flex-direction:column;gap:4px;align-items:center}
-.fnBtn:active{transform:scale(.97)}
-.fnBtn b{font-size:15px}
-.fnBtn i{font-size:11px;color:var(--dim);font-style:normal}
-.fnIco{font-size:22px}
-.score{font-size:28px;font-weight:700;line-height:1.2}
-.tier{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;margin-left:6px;vertical-align:middle}
-.tier.s{background:rgba(65,199,138,.18);color:var(--good)}
-.tier.a{background:rgba(62,168,255,.18);color:var(--accent)}
-.tier.b{background:rgba(255,182,72,.18);color:var(--warn)}
-.tier.c{background:rgba(255,107,107,.18);color:var(--bad)}
-.tier.d{background:rgba(255,107,107,.28);color:var(--bad)}
-.rowline{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
-.lessonItem{display:flex;align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);cursor:pointer}
-.lessonItem:last-child{border-bottom:0}
-.lessonItem .lc{font-size:22px;width:32px;text-align:center}
-.lessonItem .lt{flex:1;font-size:15px;font-weight:600}
-.lessonItem .la{color:var(--dim);font-size:18px}
-.secTitle{font-size:15px;font-weight:700;margin:18px 0 8px;color:var(--accent)}
-.secTitle:first-child{margin-top:0}
-.para{font-size:14px;line-height:1.7;margin:8px 0;color:var(--txt)}
-.paraList{margin:6px 0 6px 4px;padding-left:18px;font-size:14px;line-height:1.8}
-.paraList li{margin-bottom:2px}
-.tileRow{margin:8px 0}
-.tileLabel{font-size:12px;color:var(--dim);margin-bottom:4px}
-.rowline:last-child{border-bottom:0}
-</style>
+<meta name="theme-color" content="#0c0f14">
+<title>日麻教练 · 离线日麻训练</title>
+<link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<header><h1>日麻教练</h1><span class="hint" id="hdr"></span></header>
+<header>
+  <div class="brand">
+    <span class="mark">🀄</span>
+    <div>
+      <h1>日麻教练</h1>
+      <div class="sub">离线 · 牌效 / 防守 / 算点 / 实战</div>
+    </div>
+  </div>
+  <span class="hint" id="hdr"></span>
+</header>
+<nav class="tabs">
+  <button data-view="practice" class="on"><span class="ico">🎯</span>练题</button>
+  <button data-view="learn"><span class="ico">📚</span>教学</button>
+  <button data-view="analyze"><span class="ico">🔍</span>分析</button>
+  <button data-view="stats"><span class="ico">📊</span>统计</button>
+  <button data-view="replay"><span class="ico">📜</span>牌谱</button>
+  <button data-view="settings"><span class="ico">⚙️</span>设置</button>
+</nav>
 <main>
   <section id="view-practice">
     <!-- 功能选择 -->
     <div class="card" id="menuCard">
-      <h2>选一个练法</h2>
+      <div class="grpTitle">手牌判断</div>
       <div class="fnGrid">
         <button class="fnBtn" data-fn="attack"><span class="fnIco">🀄</span><b>进攻</b><i>该打哪张，比进张</i></button>
         <button class="fnBtn" data-fn="defense"><span class="fnIco">🛡️</span><b>防守</b><i>有人立直，弃哪张</i></button>
-        <button class="fnBtn" data-fn="score"><span class="fnIco">🧮</span><b>算点</b><i>几番几符多少点</i></button>
         <button class="fnBtn" data-fn="meld"><span class="fnIco">🤝</span><b>鸣牌</b><i>吃碰还是过</i></button>
+        <button class="fnBtn" data-fn="melded"><span class="fnIco">🀫</span><b>副露进攻</b><i>鸣过之后怎么打</i></button>
+      </div>
+
+      <div class="grpTitle">点数与听牌</div>
+      <div class="fnGrid">
+        <button class="fnBtn" data-fn="score"><span class="fnIco">🧮</span><b>算点</b><i>几番几符多少点</i></button>
         <button class="fnBtn" data-fn="tenpai"><span class="fnIco">🎧</span><b>听牌质量</b><i>听 1 张还是 8 张</i></button>
         <button class="fnBtn" data-fn="riichi"><span class="fnIco">📣</span><b>立直判断</b><i>立直还是暗听</i></button>
         <button class="fnBtn" data-fn="value"><span class="fnIco">💎</span><b>打点</b><i>哪手牌更值钱</i></button>
-        <button class="fnBtn" data-fn="melded"><span class="fnIco">🀫</span><b>副露进攻</b><i>鸣过之后怎么打</i></button>
-        <button class="fnBtn" data-fn="retry"><span class="fnIco">🔁</span><b>错题重练</b><i>把做错的题重新做一遍</i></button>
+      </div>
+
+      <div class="grpTitle">实战与复习</div>
+      <div class="fnGrid">
         <button class="fnBtn" data-fn="sim4"><span class="fnIco">👥</span><b>四麻模拟</b><i>三家陪打，可吃碰杠</i></button>
         <button class="fnBtn" data-fn="sim3"><span class="fnIco">👤</span><b>三麻模拟</b><i>两家陪打，可碰杠</i></button>
-        <button class="fnBtn" data-fn="eff" style="grid-column:1/-1"><span class="fnIco">🔥</span><b>效率训练</b><i>自己摸牌打牌，一巡一巡连打</i></button>
+        <button class="fnBtn" data-fn="eff"><span class="fnIco">🔥</span><b>效率训练</b><i>一巡一巡连打</i></button>
+        <button class="fnBtn" data-fn="retry"><span class="fnIco">🔁</span><b>错题重练</b><i>把做错的题重做</i></button>
       </div>
-      <div class="row" style="margin-top:12px;justify-content:space-between">
-        <span class="hint">难度</span>
-        <select id="difficulty">
-          <option value="easy">简单（差距大）</option>
-          <option value="normal" selected>普通</option>
-          <option value="hard">困难（差距小）</option>
-        </select>
+
+      <div class="setRow" style="margin-top:14px">
+        <span class="setLabel">题目难度<small>影响进攻题的选项差距</small></span>
+        <span class="setCtl">
+          <select id="difficulty">
+            <option value="easy">简单（差距大）</option>
+            <option value="normal" selected>普通</option>
+            <option value="hard">困难（差距小）</option>
+          </select>
+        </span>
       </div>
     </div>
 
-    <!-- 效率训练面板（独立于练习页） -->
-      <div id="simPanel" class="hidden">
-        <div class="card">
-          <div class="row" style="justify-content:space-between">
-            <span class="hint" id="simTitle">模拟对局</span>
-            <span class="hint" id="simState"></span>
-          </div>
-          <div class="hint" id="simMsg" style="margin:8px 0"></div>
-
-          <div class="tileLabel">其他家牌河</div>
-          <div id="simRivers" class="hint" style="margin-bottom:8px"></div>
-
-          <div class="tileLabel">你的副露</div>
-          <div class="hand" id="simMelds" style="margin-bottom:8px"></div>
-
-          <div class="tileLabel" id="simHandLabel">你的手牌（点一张打出）</div>
-          <div class="hand" id="simHand"></div>
-
-          <div id="simActions" class="hidden" style="margin-top:10px">
-            <div class="hint" style="margin-bottom:6px">可执行操作：</div>
-            <div class="opts" id="simActionOpts"></div>
-          </div>
-
-          <div id="simScores" class="hint" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"></div>
-
-          <div id="simClaim" class="hidden" style="margin-top:10px">
-            <div class="hint" style="margin-bottom:6px">可以这样响应：</div>
-            <div class="opts" id="simClaimOpts"></div>
-          </div>
+    <!-- 模拟对局面板 -->
+    <div id="simPanel" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <span class="hint" id="simTitle">模拟对局</span>
+          <span class="hint" id="simState"></span>
         </div>
-        <div class="row">
-          <button class="btn ghost" id="simBack">‹ 返回</button>
-          <button class="btn" id="simRestart">重开</button>
+        <div class="hint" id="simMsg" style="margin:8px 0"></div>
+
+        <div class="tileLabel">其他家牌河</div>
+        <div id="simRivers" class="hint" style="margin-bottom:8px"></div>
+
+        <div class="tileLabel">你的副露</div>
+        <div class="hand" id="simMelds" style="margin-bottom:8px"></div>
+
+        <div class="tileLabel" id="simHandLabel">你的手牌（点一张打出）</div>
+        <div class="hand" id="simHand"></div>
+
+        <div id="simActions" class="hidden" style="margin-top:10px">
+          <div class="hint" style="margin-bottom:6px">可执行操作：</div>
+          <div class="opts" id="simActionOpts"></div>
+        </div>
+
+        <div id="simScores" class="hint" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"></div>
+
+        <div id="simClaim" class="hidden" style="margin-top:10px">
+          <div class="hint" style="margin-bottom:6px">可以这样响应：</div>
+          <div class="opts" id="simClaimOpts"></div>
         </div>
       </div>
-
-      <div id="effPanel" class="hidden">
-        <div class="card">
-          <div class="row" style="justify-content:space-between">
-            <span class="hint" id="effTurn">第 0 巡</span>
-            <span class="hint" id="effState"></span>
-          </div>
-          <div id="effGameInfo" class="row" style="gap:12px;margin-top:6px;font-size:12px;color:var(--dim)"></div>
-          <div class="tileLabel" id="effDrawnLabel" style="margin-top:10px">摸到：</div>
-          <div class="hand" id="effDrawn"></div>
-          <div class="tileLabel" style="margin-top:10px">手牌（点一张打出）：</div>
-          <div class="hand" id="effHand"></div>
-          <div id="effResult" class="hidden"></div>
-        </div>
-        <div class="card" id="effLogCard">
-          <h2>本局记录</h2>
-          <div class="hint" id="effLog">还没开始。</div>
-        </div>
-        <div class="row">
-          <button class="btn ghost" id="effBack">‹ 返回</button>
-          <button class="btn" id="effRestart">换一局</button>
-        </div>
+      <div class="row">
+        <button class="btn ghost" id="simBack">‹ 返回</button>
+        <button class="btn" id="simRestart">重开</button>
       </div>
+    </div>
+
+    <!-- 效率训练面板 -->
+    <div id="effPanel" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <span class="hint" id="effTurn">第 0 巡</span>
+          <span class="hint" id="effState"></span>
+        </div>
+        <div id="effGameInfo" class="row" style="gap:12px;margin-top:6px;font-size:12px;color:var(--dim)"></div>
+        <div class="tileLabel" id="effDrawnLabel" style="margin-top:10px">摸到：</div>
+        <div class="hand" id="effDrawn"></div>
+        <div class="tileLabel" style="margin-top:10px">手牌（点一张打出）：</div>
+        <div class="hand" id="effHand"></div>
+        <div id="effResult" class="hidden"></div>
+      </div>
+      <div class="card" id="effLogCard">
+        <h2>本局记录</h2>
+        <div class="hint" id="effLog">还没开始。</div>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="effBack">‹ 返回</button>
+        <button class="btn" id="effRestart">换一局</button>
+      </div>
+    </div>
 
     <!-- 独立练习页 -->
     <div id="drillPage" class="hidden">
@@ -251,7 +160,6 @@ input[type=text]{width:100%}
           <button class="btn ghost" id="hintBtn">提示</button>
         </div>
       </div>
-
     </div>
   </section>
 
@@ -275,13 +183,8 @@ input[type=text]{width:100%}
       <div class="hint" id="s-goal" style="margin-top:6px">目标：每天 20 题</div>
     </div>
     <div class="card">
-      <h2>错题归因（你总是在这类牌上出错）</h2>
+      <h2>错题归因</h2>
       <div id="s-cats" class="hint">还没有错题。</div>
-    </div>
-    <div class="card">
-      <h2>引擎</h2>
-      <div class="stat"><span>当前判定</span><span>进张引擎（离线）</span></div>
-      <div class="hint" style="margin-top:6px">机器学习引擎（Mortal）的接口已预留，需要连接推理服务才能启用。</div>
     </div>
     <div class="card">
       <h2>分模式统计</h2>
@@ -291,23 +194,28 @@ input[type=text]{width:100%}
       <h2>最近错题</h2>
       <div id="s-recent" class="hint">暂无。</div>
     </div>
+    <div class="card">
+      <h2>引擎</h2>
+      <div class="stat"><span>当前判定</span><span>进张引擎（离线）</span></div>
+      <div class="hint" style="margin-top:6px">机器学习引擎（Mortal）的接口已预留，需要连接推理服务才能启用。</div>
+    </div>
   </section>
 
   <section id="view-analyze" class="hidden">
     <div class="card">
       <h2>分析一手牌</h2>
       <input type="text" id="handInput" placeholder="输入 14 张，如 1234567m789p123s1z">
-      <div class="hint" style="margin-top:6px">m=万 p=筒 s=索 z=字（1东2南3西4北5白6发7中）</div>
+      <div class="hint" style="margin-top:6px">m=万 p=筒 s=索 z=字（1东 2南 3西 4北 5白 6发 7中）</div>
       <div class="row" style="margin-top:10px"><button class="btn" id="analyzeBtn">分析</button></div>
     </div>
     <div id="analyzeOut"></div>
   </section>
 
-    <section id="view-replay" class="hidden">
+  <section id="view-replay" class="hidden">
     <div class="card">
       <h2>导入牌谱（mjai 格式）</h2>
-      <div class="hint">每行一个 JSON 事件。支持用 mjai-reviewer / 雀魂转换工具导出的 .jsonl。<br>
-      想知道怎么导出：见下方说明。</div>
+      <div class="hint">每行一个 JSON 事件，也接受 JSON 数组或 <code>{"log":[...]}</code> 单行导出。<br>
+        支持 mjai-reviewer / 雀魂转换工具导出的 .jsonl。</div>
       <textarea id="replayText" style="width:100%;height:120px;margin-top:8px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;font-family:monospace" placeholder="{&quot;type&quot;:&quot;start_kyoku&quot;,...}"></textarea>
       <div class="row" style="margin-top:8px">
         <select id="replaySeat">
@@ -324,114 +232,181 @@ input[type=text]{width:100%}
   </section>
 
   <section id="view-settings" class="hidden">
-    <div class="card">
-      <h2>主题配色</h2>
-      <div class="row" id="themeRow" style="flex-wrap:wrap">
-        <button class="btn ghost" data-theme="dark">深色</button>
-        <button class="btn ghost" data-theme="light">浅色</button>
-        <button class="btn ghost" data-theme="green">墨绿</button>
-        <button class="btn ghost" data-theme="warm">暖棕</button>
+    <div class="setCard" id="themeCard">
+      <h2>外观</h2>
+      <div class="themeRow" id="themeRow">
+        <button class="themeBtn" data-theme="dark"><span class="sw" style="background:#0c0f14"></span>深夜</button>
+        <button class="themeBtn" data-theme="light"><span class="sw" style="background:#eef1f6"></span>浅色</button>
+        <button class="themeBtn" data-theme="green"><span class="sw" style="background:#0a1712"></span>牌桌绿</button>
+        <button class="themeBtn" data-theme="warm"><span class="sw" style="background:#191310"></span>暖木</button>
       </div>
-      <div class="row" style="margin-top:12px">
-        <span class="hint" style="width:74px">强调色</span>
-        <input type="color" id="accentColor" value="#3ea8ff" style="width:60px;height:36px;border:0;background:none">
-        <button class="btn ghost" id="accentReset">恢复默认</button>
+      <div class="setRow">
+        <span class="setLabel">强调色<small>按钮、进度条、高亮牌的颜色</small></span>
+        <span class="setCtl">
+          <input type="color" id="accentColor" value="#3ea8ff" style="width:46px;height:34px;border:0;background:none;padding:0">
+          <button class="btn ghost sm" id="accentReset">恢复</button>
+        </span>
       </div>
-    </div>
-
-    <div class="card">
-      <h2>背景</h2>
-      <div class="hint" style="margin-bottom:8px">选一张图片作为背景，会自动压暗保证可读。</div>
-      <div class="row">
-        <button class="btn ghost" id="bgPick">选择图片</button>
-        <button class="btn ghost" id="bgClear">清除背景</button>
-        <input type="file" id="bgFile" accept="image/*" class="hidden">
+      <div class="setRow">
+        <span class="setLabel">背景图<small>选一张本地图片做背景，只存在本机</small></span>
+        <span class="setCtl">
+          <button class="btn ghost sm" id="bgPick">选择</button>
+          <button class="btn ghost sm" id="bgClear">清除</button>
+          <input type="file" id="bgFile" accept="image/*" class="hidden">
+        </span>
       </div>
-      <div class="row" style="margin-top:10px">
-        <span class="hint" style="width:74px">压暗程度</span>
-        <input type="range" id="bgDim" min="0" max="90" value="55" style="flex:1">
-        <span class="hint" id="bgDimVal">55%</span>
+      <div class="setRow">
+        <span class="setLabel">背景压暗</span>
+        <span class="setCtl">
+          <input type="range" id="bgDim" min="0" max="90" value="55">
+          <span class="hint" id="bgDimVal" style="width:38px;text-align:right">55%</span>
+        </span>
       </div>
-    </div>
-
-    <div class="card">
-      <h2>音效</h2>
-      <div class="row" style="justify-content:space-between">
-        <span class="hint">答题反馈音</span>
-        <label style="display:flex;align-items:center;gap:6px">
-          <input type="checkbox" id="sfxToggle" checked>
-          <span class="hint">开启</span>
-        </label>
+      <div class="setRow">
+        <span class="setLabel">牌面大小<small>手机上觉得牌小可以调大</small></span>
+        <span class="setCtl">
+          <input type="range" id="tileScale" min="70" max="140" value="100">
+          <span class="hint" id="tileScaleVal" style="width:38px;text-align:right">100%</span>
+        </span>
       </div>
-      <div class="hint" style="margin-top:6px">答对 / 答错会有提示音，关闭后完全静音。</div>
-    </div>
-
-    <div class="card">
-      <h2>牌面大小</h2>
-      <div class="row">
-        <span class="hint" style="width:74px">缩放</span>
-        <input type="range" id="tileScale" min="70" max="140" value="100" style="flex:1">
-        <span class="hint" id="tileScaleVal">100%</span>
+      <div class="setRow">
+        <span class="setLabel">减少动效<small>关闭淡入、弹跳等过渡动画</small></span>
+        <span class="setCtl">
+          <label class="switch"><input type="checkbox" id="reduceMotion"><span></span></label>
+        </span>
       </div>
     </div>
 
-    <div class="card">
-      <h2>出题偏好</h2>
-      <div class="row" style="justify-content:space-between">
-        <span class="hint">开局默认模式</span>
-        <select id="defaultMode">
-          <option value="menu">每次先选</option>
-          <option value="attack">进攻（牌效）</option>
-          <option value="defense">防守</option>
-          <option value="score">算点</option>
-          <option value="meld">鸣牌</option>
-        </select>
+    <div class="setCard">
+      <h2>对局规则</h2>
+      <div class="setRow">
+        <span class="setLabel">三麻自摸结算<small>只影响三麻对局</small></span>
+        <span class="setCtl">
+          <select id="sanmaTsumo">
+            <option value="split">折半支付（闲家与庄家 1:1，默认）</option>
+            <option value="loss">自摸损（四麻点数，天凤）</option>
+            <option value="sen">千点加符（各自 +1000/家）</option>
+            <option value="marutori">丸取（庄家多担 1/3，MJ3）</option>
+            <option value="marutori2">丸取 2 / 北家折半（3:5，MJ4/MJ5）</option>
+            <option value="dealer3x">庄家 3 倍支付</option>
+          </select>
+        </span>
       </div>
-      <div class="row" style="justify-content:space-between;margin-top:10px">
-        <span class="hint">每天目标题数</span>
-        <input type="number" id="dailyGoal" min="5" max="200" value="20" style="width:90px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px">
+      <div class="setRow">
+        <span class="setLabel">人和<small>RCR 2016 的 5 番役 · 天凤雀魂没有</small></span>
+        <span class="setCtl">
+          <label class="switch"><input type="checkbox" id="renhouOn"><span></span></label>
+        </span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">切上满贯<small>4 番 30 符 / 3 番 60 符按满贯算</small></span>
+        <span class="setCtl">
+          <label class="switch"><input type="checkbox" id="kiriageMangan"><span></span></label>
+        </span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">双倍役满<small>部分役满可叠加成两倍</small></span>
+        <span class="setCtl">
+          <label class="switch"><input type="checkbox" id="doubleYakuman"><span></span></label>
+        </span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">流局满贯<small>牌河全是幺九牌且没人鸣牌</small></span>
+        <span class="setCtl">
+          <label class="switch"><input type="checkbox" id="nagashiMangan"><span></span></label>
+        </span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">禁止食替<small>吃碰之后不能立刻打回同一种牌</small></span>
+        <span class="setCtl">
+          <label class="switch"><input type="checkbox" id="kuikaeOn"><span></span></label>
+        </span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">AI 出牌速度<small>模拟对局里电脑思考的快慢</small></span>
+        <span class="setCtl">
+          <input type="range" id="aiSpeed" min="0" max="100" value="50">
+          <span class="hint" id="aiSpeedVal" style="width:44px;text-align:right">正常</span>
+        </span>
+      </div>
+      <div class="hint" style="margin:4px 0 12px">役满闲家自摸时（闲家付 / 庄家付）：折半 16000/16000 · 自摸损 8000/16000 · 千点加符 9000/17000 · 丸取 10700/21300 · 丸取 2 12000/20000 · 庄 3 倍 8000/24000。四麻不受影响。</div>
+    </div>
+
+    <div class="setCard">
+      <h2>练习</h2>
+      <div class="setRow">
+        <span class="setLabel">启动默认页<small>打开后直接进入的练法</small></span>
+        <span class="setCtl">
+          <select id="defaultMode">
+            <option value="menu">功能菜单</option>
+            <option value="attack">进攻练习</option>
+            <option value="defense">防守</option>
+            <option value="score">算点</option>
+            <option value="meld">鸣牌</option>
+            <option value="tenpai">听牌质量</option>
+            <option value="riichi">立直判断</option>
+            <option value="value">打点</option>
+            <option value="melded">副露进攻</option>
+            <option value="retry">错题重练</option>
+            <option value="sim4">四麻模拟</option>
+            <option value="sim3">三麻模拟</option>
+            <option value="eff">效率训练</option>
+          </select>
+        </span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">每天目标题数<small>影响打卡进度条</small></span>
+        <span class="setCtl">
+          <input type="number" id="dailyGoal" min="5" max="200" value="20" style="width:88px">
+        </span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">音效<small>答对 / 答错 / 和牌的提示音</small></span>
+        <span class="setCtl">
+          <label class="switch"><input type="checkbox" id="sfxToggle"><span></span></label>
+        </span>
       </div>
     </div>
 
-    <div class="card">
-      <h2>三麻规则</h2>
-      <div class="row" style="justify-content:space-between">
-        <span class="hint">自摸结算（少一家怎么摊）</span>
-        <select id="sanmaTsumo">
-          <option value="split">折半支付（闲家/庄家 1:1，真·雀龙门）</option>
-          <option value="loss">自摸损（少一家付，天凤）</option>
-          <option value="sen">千点加符（自摸损 +1000/家）</option>
-          <option value="marutori">丸取（合计=荣和点，1:2，MJ3）</option>
-          <option value="marutori2">丸取2 / 北家折半（3:5，MJ4·MJ5）</option>
-          <option value="dealer3x">庄家3倍支付（闲家付 child，其余庄家兜）</option>
-        </select>
-      </div>
-      <div class="hint" style="margin-top:8px">役满闲家自摸时（闲家付 / 庄家付）：折半 16000/16000 · 自摸损 8000/16000 · 千点加符 9000/17000 · 丸取 10700/21300 · 丸取2 12000/20000 · 庄3倍 8000/24000。四麻对局不受影响。</div>
-      <div class="row" style="justify-content:space-between;margin-top:12px">
-        <span class="hint">启用人和<br><span class="hint" style="font-size:12px;opacity:.75">RCR 2016 的 5 番役（闲家第一次摸牌前荣和）。天凤 / 雀魂段位场没有此役</span></span>
-        <label class="row" style="gap:6px"><input type="checkbox" id="renhouOn" style="width:18px;height:18px"><span class="hint">开</span></label>
-      </div>
-    </div>
-
-    <div class="card">
+    <div class="setCard">
       <h2>数据</h2>
-      <div class="row">
-        <button class="btn ghost" id="exportData">导出练习数据</button>
-        <button class="btn ghost" id="resetPractice">重置练习记录</button>
-        <button class="btn ghost" id="resetAll">恢复全部默认</button>
+      <div class="setRow">
+        <span class="setLabel">导出 / 导入<small>备份成 JSON，换设备时导入</small></span>
+        <span class="setCtl">
+          <button class="btn ghost sm" id="exportData">导出</button>
+          <button class="btn ghost sm" id="importData">导入</button>
+          <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+        </span>
       </div>
-      <div class="hint" id="settingsMsg" style="margin-top:10px"></div>
+      <div class="setRow">
+        <span class="setLabel">清空练习记录<small>只清统计和错题，保留设置</small></span>
+        <span class="setCtl"><button class="btn ghost sm" id="resetPractice">清空</button></span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">恢复默认设置<small>清掉全部记录和自定义</small></span>
+        <span class="setCtl"><button class="btn ghost sm" id="resetAll">全部重置</button></span>
+      </div>
+      <div class="hint" id="settingsMsg" style="margin:10px 0 6px"></div>
+    </div>
+
+    <div class="setCard">
+      <h2>关于</h2>
+      <div class="setRow">
+        <span class="setLabel">版本</span>
+        <span class="setCtl"><span class="hint" id="appVersion">1.1</span></span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">规则</span>
+        <span class="setCtl"><span class="hint">日本立直麻将 · 参照 RCR 2016</span></span>
+      </div>
+      <div class="setRow">
+        <span class="setLabel">数据存放</span>
+        <span class="setCtl"><span class="hint">本机 localStorage</span></span>
+      </div>
+      <div class="hint" style="margin:6px 0 12px">完全离线运行。牌图与引擎均为本地资源，不需要联网。</div>
     </div>
   </section>
 </main>
-<nav class="tabs">
-  <button data-view="practice" class="on"><span class="ico">🎯</span>练题</button>
-  <button data-view="learn"><span class="ico">📚</span>教学</button>
-  <button data-view="analyze"><span class="ico">🔍</span>分析</button>
-  <button data-view="stats"><span class="ico">📊</span>统计</button>
-  <button data-view="replay"><span class="ico">📜</span>牌谱</button>
-  <button data-view="settings"><span class="ico">⚙️</span>设置</button>
-</nav>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

@@ -150,6 +150,17 @@ export const KOKUSHI_13_FURITEN = 'kokushi13Furiten';
 export const SANMA_TSUMO = 'sanmaTsumo';
 
 /**
+ * 食替（鸣牌后立刻打出同筋/现物替的安全牌）是否禁止。
+ *
+ * - `true`  禁止（雀魂 / 天凤 / RCR 默认的竞技习惯，本引擎默认）
+ * - `false` 允许（RCR 2016 原文「After calling Pon or Chii, any tile may be discarded」）
+ *
+ * 只影响对局里的鸣牌后打牌校验，不影响题目生成。
+ * @type {string}
+ */
+export const KUIKAE = 'kuikae';
+
+/**
  * 全部开关的规格表（校验用）。
  * @type {Readonly<Record<string, {kind: 'boolean'|'enum', values?: Array<number|string>}>>}
  */
@@ -163,6 +174,7 @@ const RULE_SPECS = Object.freeze({
   [RON_LIMIT]: { kind: 'boolean' },
   [RENHOU]: { kind: 'boolean' },
   [KOKUSHI_13_FURITEN]: { kind: 'boolean' },
+  [KUIKAE]: { kind: 'boolean' },
   [SANMA_TSUMO]: {
     kind: 'enum',
     values: ['loss', 'sen', 'marutori', 'marutori2', 'split', 'dealer3x'],
@@ -198,6 +210,7 @@ export const SAKURA_4P = Object.freeze({
   [RON_LIMIT]: false,
   [RENHOU]: false,
   [KOKUSHI_13_FURITEN]: true,
+  [KUIKAE]: true,
   [SANMA_TSUMO]: 'split',
 });
 
@@ -223,6 +236,7 @@ export const TENHOU_4P = Object.freeze({
   [RON_LIMIT]: false,
   [RENHOU]: false,
   [KOKUSHI_13_FURITEN]: true,
+  [KUIKAE]: true,
   [SANMA_TSUMO]: 'split',
 });
 

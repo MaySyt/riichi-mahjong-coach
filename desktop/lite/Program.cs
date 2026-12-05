@@ -16,6 +16,15 @@ using System.Threading;
 using System.Windows.Forms;
 using System.IO.Compression;
 
+// 文件属性（右键 → 属性 → 详细信息）里的署名信息，统一只写 MaySyt
+[assembly: AssemblyTitle("日麻教练")]
+[assembly: AssemblyDescription("离线日麻训练器")]
+[assembly: AssemblyProduct("日麻教练")]
+[assembly: AssemblyCompany("MaySyt")]
+[assembly: AssemblyCopyright("© MaySyt")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+
 internal static class Program
 {
     private static string _root;
@@ -153,31 +162,76 @@ internal static class Program
     {
         Assembly asm = Assembly.GetExecutingAssembly();
         string stamp = asm.GetName().Version.ToString();
-        string dir = Path.Combine(Path.GetTempPath(), "riichi-mahjong-coach-" + stamp);
 
-        string marker = Path.Combine(dir, "index.html");
-        if (File.Exists(marker)) return dir; // 已经解过
-
-        Directory.CreateDirectory(dir);
+        // 读出内嵌的 app.zip：用它的内容哈希做目录名，
+        // 这样重新打包后即使版本号没变，也不会继续用 %TEMP% 里的旧资源。
+        byte[] data;
         using (Stream s = asm.GetManifestResourceStream("app.zip"))
         {
             if (s == null) throw new InvalidOperationException("exe 内缺少 app.zip 资源");
-            string zipPath = Path.Combine(dir, "app.zip");
-            using (var fs = File.Create(zipPath)) s.CopyTo(fs);
-            using (ZipArchive zip = ZipFile.OpenRead(zipPath))
+            using (var ms = new MemoryStream())
             {
-                foreach (ZipArchiveEntry e in zip.Entries)
-                {
-                    string target = Path.GetFullPath(Path.Combine(dir, e.FullName.Replace('/', Path.DirectorySeparatorChar)));
-                    if (!target.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) continue; // 防目录穿越
-                    if (e.FullName.EndsWith("/")) { Directory.CreateDirectory(target); continue; }
-                    Directory.CreateDirectory(Path.GetDirectoryName(target));
-                    e.ExtractToFile(target, true);
-                }
+                s.CopyTo(ms);
+                data = ms.ToArray();
             }
-            File.Delete(zipPath);
         }
-        return dir;
+        uint hash = 2166136261;
+        foreach (byte b in data) { hash ^= b; hash *= 16777619; }
+        string leaf = "riichi-mahjong-coach-" + stamp + "-" + hash.ToString("x8");
+
+        // 依次尝试多个可写目录：只要有一个能写就继续。
+        // （有些机器上 %TEMP% 会被安全软件 / 组策略限制成不可写）
+        Exception last = null;
+        foreach (string baseDir in CandidateBaseDirs())
+        {
+            try
+            {
+                string dir = Path.Combine(baseDir, leaf);
+                string marker = Path.Combine(dir, "index.html");
+                if (File.Exists(marker)) return dir; // 这个版本的资源已经解过
+
+                Directory.CreateDirectory(dir);
+                string zipPath = Path.Combine(dir, "app.zip");
+                File.WriteAllBytes(zipPath, data);
+                using (ZipArchive zip = ZipFile.OpenRead(zipPath))
+                {
+                    foreach (ZipArchiveEntry e in zip.Entries)
+                    {
+                        string target = Path.GetFullPath(Path.Combine(dir, e.FullName.Replace('/', Path.DirectorySeparatorChar)));
+                        if (!target.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) continue; // 防目录穿越
+                        if (e.FullName.EndsWith("/")) { Directory.CreateDirectory(target); continue; }
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        e.ExtractToFile(target, true);
+                    }
+                }
+                File.Delete(zipPath);
+                return dir;
+            }
+            catch (Exception ex)
+            {
+                last = ex;
+                Log("解包到 " + baseDir + " 失败：" + ex.Message);
+            }
+        }
+        throw new InvalidOperationException(
+            "找不到可写的解包目录（已尝试：临时目录、本地应用数据、程序所在目录）。"
+            + "可以用环境变量 RIICHI_ASSET_DIR 指定一个可写目录。", last);
+    }
+
+    /** 候选解包根目录（按优先级） */
+    private static string[] CandidateBaseDirs()
+    {
+        var list = new System.Collections.Generic.List<string>();
+        string env = Environment.GetEnvironmentVariable("RIICHI_ASSET_DIR");
+        if (!string.IsNullOrEmpty(env)) list.Add(env);
+        try { list.Add(Path.GetTempPath()); } catch { }
+        try
+        {
+            list.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RiichiMahjongCoach"));
+        }
+        catch { }
+        try { list.Add(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data")); } catch { }
+        return list.ToArray();
     }
 
     /* ---------------- 本地服务 ---------------- */

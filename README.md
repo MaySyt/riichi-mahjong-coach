@@ -37,16 +37,30 @@
 - 多人同时和牌、庄家连庄、途中流局连庄按雀魂规则结算
 - 终局结算：**八连庄**（庄家连续和牌 8 次即终局）、**西入延长战**（半庄打完南场后无人达到返点就继续打西场）、**击飞**，结束时给出**顺位表**（持有点 + 顺位马，四麻 +15/+5/−5/−15，三麻 +15/+5/−15）
 
-### 教学
+### 教学（分四个阶段，12 章）
 
-10 章基础知识：牌型、牌效率、役种大全（1 番 / 2~3 番 / 役满）、防守、鸣牌、算点、对局流程。
+学习页一次只展开一个阶段，点开章节看正文，一章一个「列表面板」，不再把所有内容堆在一起：
+
+| 阶段 | 章节 | 内容 |
+|---|---|---|
+| 🌱 入门 | 牌型与基本概念 / 对局流程与终局 | 牌的种类、和牌形状、摸打顺序、流局与终局 |
+| 📗 初级 | 牌效率 / 役种总览 / 1 番役 | 五块法、好形、全部 1 番役 |
+| 📘 中级 | 2~6 番役 / 防守读牌 / 吃碰杠 | 常见中高番、安全度排序、鸣牌取舍 |
+| 📕 高级 | 番符计算 / 立直与燕返 / 三麻要点 / 役满 | 符数表、立直博弈、三麻结算、全部役满 |
+
+每章都带**牌例**（真实牌图）、**查表**（番数 / 符数 / 罚符）、**提示框**和**手绘 SVG 示意图**（安全度梯度、牌山与王牌布局、三麻座位）。
 
 ### 其他
 
 - 🔍 **手牌分析**：输入一手牌，列出所有打法的向听数与进张数
-- 📊 **统计**：正确率、平均丢张、错题归因、每日打卡
+- 📊 **统计**：正确率、平均丢张、错题归因、分模式统计、每日打卡
 - 📜 **牌谱导入**：粘贴 mjai 事件牌谱（NDJSON、JSON 数组或 `{"log":[...]}` 单行导出均可），自动找出打亏的牌
-- ⚙️ **设置**：主题配色、自定义背景、牌面大小、音效开关、重置
+- ⚙️ **设置**（按功能分五组）：
+  - **外观**：深夜 / 浅色 / 牌桌绿 / 暖木四套主题、强调色、背景图与压暗、牌面大小、减少动效
+  - **对局规则**：三麻自摸六种口径、人和、切上满贯、双倍役满、流局满贯、禁止食替、AI 出牌速度
+  - **练习**：启动默认页（可直接进任意练法或模拟对局）、每天目标题数、音效
+  - **数据**：导出 / 导入 JSON 备份、清空练习记录、全部重置
+  - **关于**：版本与规则说明
 
 ---
 
@@ -91,6 +105,7 @@
 ```
 app/                    Web 前端（可直接用浏览器打开 index.html）
 ├── index.html
+├── styles.css          样式表（四套主题、分级教学列表）
 ├── main.js             主逻辑与界面
 ├── coach.js            教练层：评分、讲解、错题归因
 ├── quiz.js             牌效出题
@@ -108,7 +123,7 @@ app/                    Web 前端（可直接用浏览器打开 index.html）
 ├── efficiency.js       效率训练（连续摸打）
 ├── sim.js              模拟对局状态机
 ├── engines.js          可插拔评估引擎接口
-├── lessons.js          教学内容
+├── lessons.js          教学内容 + 四阶段分级（LEVELS）
 ├── tiles/              34 张牌面图
 └── engine/             牌理引擎
     ├── shanten.js      向听
@@ -119,7 +134,7 @@ app/                    Web 前端（可直接用浏览器打开 index.html）
     ├── score.js        点数
     ├── furiten.js      振听
     ├── shape.js        好形判定（新增）
-    ├── rules.js        规则集
+    ├── rules.js        规则集（食替 / 三麻自摸 / 人和）
     └── tiles.js        牌工具
 
 android/                Android 壳
@@ -131,6 +146,9 @@ tests/                  纯 node 测试脚本（无需依赖）
 ├── score.test.mjs      点数表对照
 ├── engine.test.mjs     役种 / 符数 / 向听 / 听牌
 ├── sim.test.mjs        无头对局不变量检查
+├── sanma.test.mjs      三麻自摸六种口径 + 燕返
+├── rcr.test.mjs        与 RCR 2016 条文对照
+├── rules-extra.test.mjs 天和 / 地和 / 人和 / 拔北 / 终局
 ├── modules.test.mjs    练法模块出题与评分
 └── ui.test.mjs         DOM 垫片下的界面流程
 ```
@@ -178,24 +196,33 @@ python3 -m http.server 8000
 # 浏览器打开 http://localhost:8000
 ```
 
-也可以直接双击 `app/index.html`（部分浏览器限制本地文件读取时需用上面的方式）
+也可以用 `npx serve app`、`node desktop/lite/...`（见下）之类任意静态服务器。
+
+> 注意：因为用到了 ES Module，**直接双击 `app/index.html` 在 Chrome / Edge 里会打不开**（浏览器禁止 `file://` 下加载模块）。桌面版和 APK 都是由本地 HTTP 服务提供的，不受影响。
 
 ### 打包 Android APK
 
-需要 JDK 11+ 与 Android SDK（build-tools 34、platform android-34）：
+一键脚本（会自动选 build-tools / platform、生成图标、修正 aapt2 在 Windows 上写出的反斜杠路径、签名并校验）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File android\build-apk.ps1
+# 产物：dist\riichi-mahjong-coach.apk
+```
+
+手动步骤（需要 JDK 8+ 与 Android SDK，本仓库实测 build-tools 36.0.0 + platform android-37.0）：
 
 ```bash
 # 1. 编译资源
 aapt2 compile --dir res -o build/res.zip
-aapt2 link -o build/base.apk -I $ANDROID_HOME/platforms/android-34/android.jar \
+aapt2 link -o build/base.apk -I $ANDROID_HOME/platforms/android-37.0/android.jar \
   --manifest android/AndroidManifest.xml -A app --java build/gen build/res.zip
 
 # 2. 编译 Java
-javac -source 8 -target 8 -bootclasspath $ANDROID_HOME/platforms/android-34/android.jar \
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath $ANDROID_HOME/platforms/android-37.0/android.jar \
   -classpath build/gen -d build/classes android/src/com/dshgo/mahjongcoach/*.java build/gen/**/*.java
 
 # 3. 转 dex
-d8 --min-api 24 --lib $ANDROID_HOME/platforms/android-34/android.jar \
+d8 --min-api 24 --lib $ANDROID_HOME/platforms/android-37.0/android.jar \
    --output build/dex build/classes/**/*.class
 
 # 4. 打包 + 签名
@@ -203,6 +230,18 @@ zip -j build/base.apk build/dex/classes.dex
 zipalign -f -p 4 build/base.apk build/aligned.apk
 apksigner sign --ks your.keystore --out app.apk build/aligned.apk
 ```
+
+> Windows 上 `aapt2 -A app` 会把资源路径写成反斜杠（`assets/engine\agari.js`），WebView 会因此白屏。`build-apk.ps1` 里有一道「重写 zip 条目名」的处理，手动打包时务必照做。
+
+### 打包桌面版（免安装 exe）
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File desktop\build-exe-lite.ps1
+# 产物：dist\日麻教练-离线版.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File desktop\verify-exe.ps1   # 自检
+```
+
+它把 `app/` 打进 exe，运行时解到临时目录、用内置的 `TcpListener` 起一个本地 HTTP 服务，再用系统 Edge 的 `--app` 模式打开（不需要 Electron，也不需要联网）。
 
 ---
 
@@ -219,7 +258,7 @@ node tests/sanma.test.mjs   # 三麻自摸六种口径 + 燕返（45 项）
 node tests/modules.test.mjs # 各练法模块的出题与评分
 node tests/rcr.test.mjs     # 对照 RCR 2016 条文检查立直/振听/双响/食替（29 项）
 node tests/rules-extra.test.mjs # 天和/地和/人和、拔北宝牌、杠宝牌、AI 鸣牌、八连庄/西入、顺位（16 项）
-node tests/ui.test.mjs      # 最小 DOM 垫片下跑通 8 种练法与错题重练
+node tests/ui.test.mjs      # 最小 DOM 垫片下跑通 8 种练法、错题重练、模拟对局与教学分级
 ```
 
 `tests/ui.test.mjs` 用自写的极简 DOM 垫片加载 `app/main.js`，不需要 jsdom/浏览器。

@@ -213,6 +213,8 @@ globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
 globalThis.confirm = () => false;
 globalThis.alert = () => {};
 globalThis.window = globalThis;
+globalThis.scrollTo = () => {};
+globalThis.window.scrollTo = () => {};
 globalThis.Blob = class {
   constructor(parts) {
     this.parts = parts;
@@ -311,19 +313,19 @@ for (let n = 0; n < 80 && played < 12; n++) {
     const passBtn = claimBtns.find((b) => /过/.test(String(b.textContent || '')));
     if (passBtn) {
       passBtn.onclick();
-      await tick(200);
+      await tick(420);
       continue;
     }
   }
   const hb = $('simHand');
   const els = [...(hb?.children || [])].filter((e) => typeof e.onclick === 'function');
   if (!els.length) {
-    await tick(150);
+    await tick(300);
     continue;
   }
   els[0].onclick();
   played++;
-  await tick(200);
+  await tick(420);
   const msg = $('simMsg')?.textContent || '';
   if (/内部错误|渲染出错/.test(msg)) { internalError = msg; break; }
   // 已经结束或进入下一局就停
@@ -345,6 +347,51 @@ check('效率训练可打牌', () => {
   els[0].onclick();
 });
 await tick(20);
+
+// 教学：每一章都要能打开，并且带牌例/表格/图示
+check('教学每一章都能渲染', () => {
+  const all = [];
+  const walk = (el) => {
+    for (const c of el.children || []) {
+      if (c.classList.contains('lessonItem')) all.push(c);
+      walk(c);
+    }
+  };
+  walk($('learnList'));
+  if (all.length < 2) throw new Error(`目录只有 ${all.length} 章`);
+  for (const it of all) {
+    it.onclick();
+    const d = $('learnDetail');
+    const html = d && d.innerHTML ? d.innerHTML : '';
+    if (html.length < 400) throw new Error('章节内容太短：' + (it.innerHTML || '').slice(0, 40));
+    if (!/tileRow|lessonTable|lessonFig|lessonNote/.test(html)) {
+      throw new Error('章节没有牌例/表格/图示：' + (it.innerHTML || '').slice(0, 40));
+    }
+    if (/undefined|NaN/.test(html)) throw new Error('章节里有 undefined/NaN：' + (it.innerHTML || '').slice(0, 40));
+  }
+  // 四个层级都能切换
+  const levelBtns = [];
+  const walk2 = (el) => {
+    for (const c of el.children || []) {
+      if (c.classList.contains('levelBtn')) levelBtns.push(c);
+      walk2(c);
+    }
+  };
+  walk2($('learnList'));
+  if (levelBtns.length !== 4) throw new Error(`分级按钮 ${levelBtns.length} 个（应为 4）`);
+  for (const b of levelBtns) {
+    b.onclick();
+    const all2 = [];
+    const walk3 = (el) => {
+      for (const c of el.children || []) {
+        if (c.classList.contains('lessonItem')) all2.push(c);
+        walk3(c);
+      }
+    };
+    walk3($('learnList'));
+    if (all2.length < 2) throw new Error('某个层级没有课程');
+  }
+});
 
 // 分析页
 check('分析页解析手牌', () => {
