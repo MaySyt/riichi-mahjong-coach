@@ -19,6 +19,8 @@ import { evaluateSituation, randomSituation, describeSituation } from './situati
 import { rankOf, HONOR_START, suitOf } from './engine/tiles.js';
 
 const $ = (id) => document.getElementById(id);
+// 告诉 index.html 里的兜底脚本：模块已经跑起来了，不用显示「启动失败」提示
+document.documentElement.dataset.booted = '1';
 const SUIT_LABEL = ['万', '筒', '索'];
 const HONOR_LABEL = ['东', '南', '西', '北', '白', '发', '中'];
 

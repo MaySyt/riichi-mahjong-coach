@@ -411,6 +411,33 @@
     </div>
   </section>
 </main>
+<div id="bootWarn" hidden>
+  <b>页面没有启动起来</b>
+  <p>最常见的原因是系统的内置网页组件（WebView）版本太旧，需要 Chrome / WebView 80 以上。</p>
+  <p id="bootHint">安卓：在应用商店更新「Android System WebView」或 Chrome；电脑：换用新版 Edge / Chrome 打开。</p>
+  <pre id="bootMsg"></pre>
+</div>
+<script>
+  (function () {
+    function show(msg) {
+      var box = document.getElementById('bootWarn');
+      if (!box || box.dataset.shown) return;
+      box.dataset.shown = '1';
+      box.hidden = false;
+      var pre = document.getElementById('bootMsg');
+      if (pre) pre.textContent = String(msg || '').slice(0, 600);
+    }
+    window.addEventListener('error', function (e) {
+      show((e.message || '脚本错误') + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : ''));
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      show('Promise: ' + ((e.reason && e.reason.message) || e.reason));
+    });
+    setTimeout(function () {
+      if (!document.documentElement.dataset.booted) show('2.5 秒内没有初始化完成。');
+    }, 2500);
+  })();
+</script>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

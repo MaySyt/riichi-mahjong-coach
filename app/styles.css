@@ -325,3 +325,17 @@ input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px}
 @media (prefers-reduced-motion: reduce){
   *{animation:none!important;transition:none!important}
 }
+
+/* 启动失败兜底提示（老 WebView / 脚本报错时显示，避免一片空白） */
+#bootWarn{
+  margin:16px;padding:16px 18px;border-radius:14px;
+  background:var(--card);border:1px solid #b4453b;
+  color:var(--txt);font-size:14px;line-height:1.7;
+}
+#bootWarn[hidden]{display:none}
+#bootWarn b{display:block;font-size:16px;margin-bottom:6px;color:#ff8a7a}
+#bootWarn p{margin:4px 0;color:var(--dim)}
+#bootWarn pre{
+  margin:10px 0 0;padding:10px;border-radius:8px;background:#0b0e13;
+  color:#ffb4a8;font-size:12px;white-space:pre-wrap;word-break:break-all;
+}

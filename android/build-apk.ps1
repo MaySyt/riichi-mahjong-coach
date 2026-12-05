@@ -12,6 +12,30 @@ function VerKey([string]$name) {
 $root = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path (Join-Path $root 'app\index.html'))) { throw "找不到 app\index.html，脚本应在仓库内运行" }
 
+# aapt2 打不开含中文的路径（报 failed to open directory，errno 2）。
+# 仓库路径里有非 ASCII 字符时，先整体复制到 %TEMP% 下的纯 ASCII 目录再构建，
+# 构建完把 dist 拷回原位置。
+if ($root -match '[^\x00-\x7F]') {
+  $stage = Join-Path $env:TEMP 'rmc-build-src'
+  if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $stage | Out-Null
+  $skip = @('build', 'dist', 'node_modules', '.git', 'tmp')
+  foreach ($item in Get-ChildItem $root -Force) {
+    if ($skip -contains $item.Name) { continue }
+    Copy-Item $item.FullName (Join-Path $stage $item.Name) -Recurse -Force
+  }
+  Write-Host "路径包含中文，已复制到 $stage 构建"
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stage 'android\build-apk.ps1')
+  $code = $LASTEXITCODE
+  $srcDist = Join-Path $stage 'dist'
+  if (Test-Path $srcDist) {
+    $dstDist = Join-Path $root 'dist'
+    New-Item -ItemType Directory -Force -Path $dstDist | Out-Null
+    Copy-Item (Join-Path $srcDist '*') $dstDist -Force
+  }
+  exit $code
+}
+
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 if (-not (Test-Path $sdk)) { throw "找不到 Android SDK：$sdk" }
 
@@ -80,22 +104,12 @@ $baseApk = Join-Path $bd 'base.apk'
   $resZip
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败" }
 
-# ---------- 2.5 修正压缩包内的路径分隔符 ----------
-# aapt2 在 Windows 上写出来的 asset 名是 "assets\engine\agari.js"，
-# 而 WebView 请求的是 "engine/agari.js"，必须统一成正斜杠，否则真机上是白屏。
-$normApk = Join-Path $bd 'base-norm.apk'
-$zipIn = [System.IO.Compression.ZipFile]::OpenRead($baseApk)
-$zipOut = [System.IO.Compression.ZipFile]::Open($normApk, 'Create')
-foreach ($e in $zipIn.Entries) {
-  $name = $e.FullName.Replace('\', '/')
-  $ne = $zipOut.CreateEntry($name, [System.IO.Compression.CompressionLevel]::Optimal)
-  $ne.LastWriteTime = $e.LastWriteTime
-  $si = $e.Open(); $di = $ne.Open()
-  $si.CopyTo($di)
-  $di.Dispose(); $si.Dispose()
-}
-$zipIn.Dispose(); $zipOut.Dispose()
-$baseApk = $normApk
+# ---------- 2.5 不再重写压缩包 ----------
+# aapt2 本身已经把 resources.arsc 存成 STORED（method=0），targetSdk >= 30 才不会拒装。
+# 之前为了修正 assets 里的反斜杠而整包重写，会让 resources.arsc 变成 deflate，
+# 安装时报 Failure [-124: ... resources.arsc ... stored uncompressed]。
+# 现在反斜杠在 MainActivity.openAsset() 里用「再试一次反斜杠」兜住，不再动压缩包。
+# 注意：classes.dex 用 ZipArchive 'Update' 插入是安全的，它不会改动已有条目的压缩方式。
 # ---------- 3. javac ----------
 $srcJava = Join-Path $root 'android\src\com\dshgo\mahjongcoach\MainActivity.java'
 $rJava = Join-Path $gen 'com\dshgo\mahjongcoach\R.java'
@@ -116,7 +130,8 @@ $unsigned = Join-Path $bd 'unsigned.apk'
 Copy-Item $baseApk $unsigned -Force
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::Open($unsigned, 'Update')
-$entry = $zip.CreateEntry('classes.dex')
+# dex 也保持不压缩，避免 targetSdk >= 30 的解压/对齐要求
+$entry = $zip.CreateEntry('classes.dex', [System.IO.Compression.CompressionLevel]::NoCompression)
 $stream = $entry.Open()
 $bytes = [System.IO.File]::ReadAllBytes($dexFile)
 $stream.Write($bytes, 0, $bytes.Length)
@@ -127,17 +142,23 @@ $zip.Dispose()
 $aligned = Join-Path $bd 'aligned.apk'
 & (Join-Path $btDir 'zipalign.exe') -f -p 4 $unsigned $aligned
 if ($LASTEXITCODE -ne 0) { throw "zipalign 失败" }
+& (Join-Path $btDir 'zipalign.exe') -c -p 4 $aligned | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "zipalign 校验失败（安装时会报 resources.arsc 未对齐）" }
 
-$ks = Join-Path $bd 'debug.keystore'
-& keytool -genkeypair -keystore $ks -storepass android -keypass android `
-  -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" `
-  -keyalg RSA -keysize 2048 -validity 10000 -noprompt | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "keytool 生成密钥失败" }
-
+# 固定签名密钥：必须随仓库一起保存，否则每次重打包都会换新密钥，
+# 用户升级时就会报 INSTALL_FAILED_UPDATE_INCOMPATIBLE（签名不一致）。
+# 密码是公开的自签名密钥，仅供本软件分发使用。
+$ks = Join-Path $root 'android\riichi.keystore'
+if (-not (Test-Path $ks)) {
+  & keytool -genkeypair -keystore $ks -storepass riichi -keypass riichi `
+    -alias riichi -dname "CN=MaySyt,O=MaySyt,C=CN" `
+    -keyalg RSA -keysize 2048 -validity 20000 -noprompt | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "keytool 生成密钥失败" }
+}
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 $apk = Join-Path $dist 'riichi-mahjong-coach.apk'
-& (Join-Path $btDir 'apksigner.bat') sign --ks $ks --ks-pass pass:android --key-pass pass:android --out $apk $aligned
+& (Join-Path $btDir 'apksigner.bat') sign --ks $ks --ks-pass pass:riichi --key-pass pass:riichi --out $apk $aligned
 if ($LASTEXITCODE -ne 0) { throw "apksigner 签名失败" }
 
 & (Join-Path $btDir 'apksigner.bat') verify --verbose $apk | Select-Object -First 6

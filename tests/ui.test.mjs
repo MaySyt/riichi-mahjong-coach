@@ -94,6 +94,12 @@ class El {
   }
   set innerHTML(v) {
     this._innerHTML = String(v);
+    // 简单的「去标签取文本」：让依赖 textContent 的判断在垫片里也能工作
+    this._textContent = this._innerHTML
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     this.children = [];
     // 把模板里的 id 注册成新元素，后面的 $('id') 才能拿到
     for (const m of this._innerHTML.matchAll(/id="([A-Za-z0-9_-]+)"/g)) {
@@ -307,35 +313,41 @@ check('模拟对局有手牌或已结束', () => {
 // 真打几手：验证定时器链能把对局推进下去，且不出现内部错误
 let played = 0;
 let internalError = '';
-for (let n = 0; n < 80 && played < 12; n++) {
-  // 有鸣牌邀请时先点「过」，否则永远等不到自己的回合
-  const claimBox = $('simClaim');
-  const claimBtns = [...($('simClaimOpts')?.children || [])].filter((e) => typeof e.onclick === 'function');
-  if (claimBox && !claimBox.classList.contains('hidden') && claimBtns.length) {
-    const passBtn = claimBtns.find((b) => /过/.test(String(b.textContent || '')));
-    if (passBtn) {
-      passBtn.onclick();
-      await tick(420);
-      continue;
+let ended = false;
+// 每手都等「轮到自己」再打，AI 行动是定时器驱动的，固定 sleep 会误判卡死
+async function waitMyTurn(maxMs = 6000) {
+  const deadline = Date.now() + maxMs;
+  while (Date.now() < deadline) {
+    const claimBox = $('simClaim');
+    const claimBtns = [...($('simClaimOpts')?.children || [])].filter((e) => typeof e.onclick === 'function');
+    if (claimBox && !claimBox.classList.contains('hidden') && claimBtns.length) {
+      const passBtn = claimBtns.find((b) => /过/.test(String(b.textContent || '')));
+      if (passBtn) { passBtn.onclick(); return 'claim'; }
+      return 'other';
     }
+    const els = [...($('simHand')?.children || [])].filter((e) => typeof e.onclick === 'function');
+    if (els.length) return els[0];
+    if (/和了|自摸|流局|结束/.test($('simState')?.textContent || '')) return 'end';
+    await tick(80);
   }
-  const hb = $('simHand');
-  const els = [...(hb?.children || [])].filter((e) => typeof e.onclick === 'function');
-  if (!els.length) {
-    await tick(300);
-    continue;
-  }
-  els[0].onclick();
+  return null;
+}
+for (let n = 0; n < 40 && played < 12; n++) {
+  const got = await waitMyTurn();
+  if (got === 'end') break;
+  if (got === 'claim' || got === 'other') continue;
+  if (!got) { throw new Error(`等了 6 秒还没轮到我（第 ${played} 手之后）`); }
+  got.onclick();
   played++;
-  await tick(420);
+  await tick(120);
   const msg = $('simMsg')?.textContent || '';
   if (/内部错误|渲染出错/.test(msg)) { internalError = msg; break; }
-  // 已经结束或进入下一局就停
-  if (/和了|自摸|流局|结束/.test($('simState')?.textContent || '')) break;
+  if (/和了|自摸|流局|结束/.test($('simState')?.textContent || '')) { ended = true; break; }
 }
 check('模拟对局能连续打牌（定时器链不断）', () => {
   if (internalError) throw new Error(internalError);
-  if (played < 3) throw new Error(`只打出 ${played} 张就卡住了`);
+  // 有时 AI 很快就和牌/流局，这一局结束也算链路正常
+  if (played < 3 && !ended) throw new Error(`只打出 ${played} 张就卡住了`);
 });
 check('退出模拟', () => $('simBack').onclick());
 

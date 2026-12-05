@@ -204,12 +204,16 @@ python3 -m http.server 8000
 
 ### 打包 Android APK
 
-一键脚本（会自动选 build-tools / platform、生成图标、修正 aapt2 在 Windows 上写出的反斜杠路径、签名并校验）：
+一键脚本（会自动选 build-tools / platform、生成图标、签名并校验）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File android\build-apk.ps1
 # 产物：dist\riichi-mahjong-coach.apk
 ```
+
+> **签名密钥固定为 `android/riichi.keystore`（随仓库提供，密码 `riichi`，别名 `riichi`）。** 不要重新生成，否则已安装的用户无法覆盖升级，只能卸载重装。
+>
+> **不要重写 APK 里的条目来"修正"路径**：`resources.arsc` 必须是 STORED（不压缩）且 4 字节对齐，targetSdk ≥ 30 时 Android 会拒绝安装（`Failure [-124]`）。而 .NET 的 `ZipArchive` 即使传 `CompressionLevel.NoCompression` 也仍然写出 deflate，所以用 PowerShell 重打包一定坏。aapt2 写出的反斜杠路径改由 `MainActivity.openAsset()` 兜底（先按正斜杠找，失败再按反斜杠找）。
 
 手动步骤（需要 JDK 8+ 与 Android SDK，本仓库实测 build-tools 36.0.0 + platform android-37.0）：
 
@@ -233,7 +237,7 @@ zipalign -f -p 4 build/base.apk build/aligned.apk
 apksigner sign --ks your.keystore --out app.apk build/aligned.apk
 ```
 
-> Windows 上 `aapt2 -A app` 会把资源路径写成反斜杠（`assets/engine\agari.js`），WebView 会因此白屏。`build-apk.ps1` 里有一道「重写 zip 条目名」的处理，手动打包时务必照做。
+> Windows 上 `aapt2 -A app` 会把资源路径写成反斜杠（`assets/engine\agari.js`）。**不要去重写 zip 条目名**（见上面的说明，会破坏 `resources.arsc` 的 STORED 状态导致装不上），应用侧的 `MainActivity.openAsset()` 已经兼容两种写法。
 
 ### 打包桌面版（免安装 exe）
 

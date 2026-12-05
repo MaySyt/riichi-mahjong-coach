@@ -2,7 +2,10 @@ package com.dshgo.mahjongcoach;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.ViewGroup;
+import android.webkit.ConsoleMessage;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -65,7 +68,27 @@ public class MainActivity extends Activity {
                 int h = path.indexOf('#');
                 if (h >= 0) path = path.substring(0, h);
                 if (path.isEmpty()) path = ENTRY;
-                return serveAsset(path);
+                WebResourceResponse r = serveAsset(path);
+                if (r == null || r.getStatusCode() >= 400) Log.w("RMC", "miss " + path);
+                return r;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                Log.i("RMC", "finished " + url);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                Log.e("RMC", "error " + request.getUrl() + " " + error.getDescription());
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.i("RMC", "console " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
+                return true;
             }
         });
 
@@ -77,10 +100,24 @@ public class MainActivity extends Activity {
         webView.loadUrl(BASE + ENTRY);
     }
 
+    /**
+     * aapt2 在 Windows 上会把 assets 子目录写成反斜杠（APK 里的条目名是
+     * "assets/engine\agari.js"），而网页请求的是 "engine/agari.js"。
+     * 先按正斜杠找，找不到再按反斜杠找一次，避免整包重写压缩包
+     * （重写会破坏 resources.arsc 的 STORED 状态，导致 targetSdk >= 30 装不上）。
+     */
+    private InputStream openAsset(String clean) throws Exception {
+        try {
+            return getAssets().open(clean);
+        } catch (Exception first) {
+            return getAssets().open(clean.replace('/', '\\'));
+        }
+    }
+
     private WebResourceResponse serveAsset(String path) {
         String clean = path.startsWith("/") ? path.substring(1) : path;
         try {
-            InputStream in = getAssets().open(clean);
+            InputStream in = openAsset(clean);
             String mime = "application/octet-stream";
             int dot = clean.lastIndexOf('.');
             if (dot >= 0) {
