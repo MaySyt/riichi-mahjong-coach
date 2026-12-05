@@ -2,8 +2,10 @@
 // 逐个练法生成题目、点选项、检查错题池与重练流程。
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+// 用 fileURLToPath 而不是 URL.pathname：路径里有中文时 pathname 会百分号编码
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HTML = fs.readFileSync(path.join(ROOT, 'app', 'index.html'), 'utf8');
 
 const failures = [];
