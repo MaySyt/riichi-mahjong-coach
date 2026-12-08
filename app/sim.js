@@ -64,6 +64,9 @@ export class SimGame {
   constructor(playerCount = 4, opts = {}) {
     this.playerCount = playerCount;
     this.sync = !!opts.sync;
+    // 桌面上要问玩家「荣和 / 见逃」；无头对局（测试、自动跑局）默认直接和
+    this.ronPrompt = !!opts.ronPrompt;
+    this._pendingRon = null;
     this.debug = !!opts.debug || (typeof process !== 'undefined' && !!process.env.SIM_DEBUG); // 同步模式：AI 立即行动（测试用）
     this.rules = { ...RULES, ...(opts.rules || {}) };
     // AI 思考时间（毫秒），由设置页的「AI 出牌速度」换算
@@ -112,6 +115,7 @@ export class SimGame {
     this.turnCount = 0;
     this.kuikaeForbidden = null;
     this.kuikaeSeat = -1;
+    this._pendingRon = null;
     this.callCount = 0; // 本局鸣牌次数（吃碰杠拔北），天和/地和/人和判定用
     this.aiClaims = [];
     this.rinshanFlag = false;
@@ -341,19 +345,41 @@ export class SimGame {
     if (winners.length) {
       // 雀魂规则：多家和牌全部结算，无头跳；场供归头跳家（逆时针第一个和牌者）
       winners.sort((a, b) => ((a.seat - seat + this.playerCount) % this.playerCount) - ((b.seat - seat + this.playerCount) % this.playerCount));
+      const human = winners.find((w) => w.seat === this.me);
+      // 桌面上「荣和还是见逃」交给玩家决定；无头对局（测试/AI 自对局）直接和
+      if (human && this.ronPrompt) {
+        this._pendingRon = { winners, fromSeat: seat, tile: this.norm(tile) };
+        this.pendingClaims = {
+          kind: 'ron',
+          fromSeat: seat,
+          tile: this.norm(tile),
+          options: [{ action: 'ron', label: '荣和' }, { action: 'pass', label: '见逃' }],
+        };
+        this.phase = 'claim';
+        this.message = `可以荣和${tileName(this.norm(tile))}（${human.result.han} 番 ${human.result.fu} 符，${human.result.points} 点）`;
+        return true;
+      }
       this.finishMultiRon(winners, seat, tile);
       return true;
     }
 
-    // 鸣牌判定
-    // 没人荣和：标记同巡振听（见逃了这张牌，本巡内不能再荣和）
-    // 注意：必须在荣和判定之后执行，否则会把自己拦住
+    return this._afterDiscard(seat, tile);
+  }
+
+  /**
+   * 一张牌没人荣和之后要做的事：同巡振听标记 → 途中流局 → AI 鸣牌 / 问玩家 → 下一家。
+   * 独立成方法，是因为「玩家见逃」之后也要接着走这一段。
+   */
+  _afterDiscard(seat, tile) {
+    const t34 = this.norm(tile);
+
+    // 见逃即同巡振听（只对「本来能荣和」的人生效，这里按听牌判断）
     for (let i = 0; i < this.playerCount; i++) {
       if (i === seat) continue;
       const q = this.players[i];
       if (q.hand.length === 13 - 3 * q.melds.length) {
         const waits = waitingTiles(this.counts(i), q.melds.length);
-        if (waits.includes(this.norm(tile))) q.sameTurnMissed = this.norm(tile);
+        if (waits.includes(t34)) q.sameTurnMissed = t34;
       }
     }
 
@@ -370,7 +396,7 @@ export class SimGame {
       const opts = this.findClaimOptions(i, tile, seat);
       if (!opts) continue;
       const pick = this.aiPickClaim(i, tile, seat, opts);
-      if (pick) aiClaims.push({ seat: i, fromSeat: seat, tile: this.norm(tile), option: pick });
+      if (pick) aiClaims.push({ seat: i, fromSeat: seat, tile: t34, option: pick });
     }
     this.aiClaims = aiClaims;
 
@@ -1144,6 +1170,30 @@ export class SimGame {
     const me = this.players[this.me];
     const fromSeat = this.pendingClaims.fromSeat;
     const { tile } = this.pendingClaims;
+
+    // 荣和 / 见逃
+    if (this.pendingClaims.kind === 'ron') {
+      const pr = this._pendingRon;
+      this._pendingRon = null;
+      this.pendingClaims = null;
+      if (option.action === 'ron' && pr) {
+        this.finishMultiRon(pr.winners, pr.fromSeat, pr.tile);
+        return true;
+      }
+      // 见逃：同巡振听，立直中还要记「立直振听」（本局内不能再荣和这张）
+      me.sameTurnMissed = tile;
+      if (me.riichi && !me.riichiMissed.includes(tile)) me.riichiMissed.push(tile);
+      // 还有别的赢家（AI）就照常结算，否则这张牌继续走鸣牌 / 下一家
+      const others = pr ? pr.winners.filter((w) => w.seat !== this.me) : [];
+      if (others.length) {
+        this.finishMultiRon(others, pr.fromSeat, pr.tile);
+        return true;
+      }
+      // 回到「这张牌还没被响应」的状态，继续走鸣牌 / 下一家
+      this.phase = 'discard';
+      return this._afterDiscard(fromSeat, tile);
+    }
+
     if (option.action === 'pass') {
       // 见逃可荣和的牌 → 同巡振听（不是清除！）
       me.sameTurnMissed = tile;

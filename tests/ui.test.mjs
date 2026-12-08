@@ -321,8 +321,11 @@ async function waitMyTurn(maxMs = 6000) {
     const claimBox = $('simClaim');
     const claimBtns = [...($('simClaimOpts')?.children || [])].filter((e) => typeof e.onclick === 'function');
     if (claimBox && !claimBox.classList.contains('hidden') && claimBtns.length) {
-      const passBtn = claimBtns.find((b) => /过/.test(String(b.textContent || '')));
+      // 优先「过 / 见逃 / 不拔北」，让对局继续打；只剩「荣和」时就荣和（这一局结束）
+      const passBtn = claimBtns.find((b) => /过|见逃|不拔北/.test(String(b.textContent || '')));
       if (passBtn) { passBtn.onclick(); return 'claim'; }
+      claimBtns[0].onclick();
+      return 'claim';
       return 'other';
     }
     const els = [...($('simHand')?.children || [])].filter((e) => typeof e.onclick === 'function');

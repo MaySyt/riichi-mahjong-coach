@@ -1969,6 +1969,8 @@ function startSim(playerCount) {
   const aiDelay = Math.round(20 + (100 - spd) * 5); // 0 → 520ms，50 → 270ms，100 → 20ms
   sim = new SimGame(playerCount, {
     aiDelay,
+    // 能荣和时先问玩家（荣和 / 见逃），而不是自动和
+    ronPrompt: true,
     rules: {
       sanmaTsumo: settings.sanmaTsumo || 'split',
       renhou: !!settings.renhou,
@@ -2126,7 +2128,7 @@ function renderSim() {
     for (const o of sim.pendingClaims.options) {
       const b = document.createElement('button');
       b.className = 'opt';
-      b.className = 'opt ' + (o.action === 'pon' ? 'act-pon' : o.action === 'kan' ? 'act-kan' : o.action === 'chi' ? 'act-chi' : 'act-pass');
+      b.className = 'opt ' + (o.action === 'pon' ? 'act-pon' : o.action === 'kan' ? 'act-kan' : o.action === 'chi' ? 'act-chi' : o.action === 'ron' ? 'act-ron' : 'act-pass');
       b.innerHTML = o.action === 'pass' ? '过' : `${o.label} ${tileHtml(o.tile)}`;
       b.onclick = () => {
         sim.doClaim(o);

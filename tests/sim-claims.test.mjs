@@ -35,8 +35,8 @@ function toCounts(tiles) {
 }
 
 /** 造一个冻结 AI 的对局：AI 不会自动打牌，方便逐条验证规则 */
-function rig(pc = 4) {
-  const g = new SimGame(pc, { sync: false });
+function rig(pc = 4, opts = {}) {
+  const g = new SimGame(pc, { sync: false, ...opts });
   g.aiDiscard = () => {}; // 冻结 AI，否则牌局会自己往前走
   g.wall = new Array(40).fill(0).map((_, i) => i % 34);
   g.rinshanPool = [0, 0, 1, 1];
@@ -457,6 +457,86 @@ function makeDiscard(g, seat, tile, handStr) {
   ok(g.abortive === true, '四家立直：标记为途中流局（连庄）');
   ok(g.over === true, '四家立直：对局结束');
   ok(g.players[1].melds.length === 0, '四家立直：没有发生碰');
+}
+
+/* ---------------- 玩家荣和 / 见逃 ---------------- */
+
+{
+  const g = rig(4);
+  // 座位 1 打出 5p，座位 0（我）听 5p 且点数够和
+  setHand(g, 0, '123m456m789m123s5p');
+  setHand(g, 1, '234567m234s55p11z');
+  g.players[0].hand = tilesOf('123m456m789m123s55p'); // 听 5p 的对倒？改成明确听 5p
+  g.players[0].hand = tilesOf('123m456m789m123s5p');
+  g.turnSeat = 1;
+  g.phase = 'discard';
+  g.turnCount = 6;
+  g.callCount = 1; // 避免被判天和/地被
+  g.ronPrompt = true;
+  g.discard(1, 13); // 5p
+  ok(g.phase === 'claim', '荣和询问：进入响应阶段');
+  ok(g.pendingClaims && g.pendingClaims.kind === 'ron', '荣和询问：pendingClaims.kind === ron');
+  ok(/荣和/.test(g.message), '荣和询问：提示里写明可以荣和');
+  g.doClaim({ action: 'ron' });
+  ok(g.over === true, '荣和询问：点荣和就对局结束');
+  ok(g.finishedBy === 'ron', '荣和询问：结束原因 ron');
+  ok(g.winner === 0, '荣和询问：和牌者是我');
+}
+
+{
+  const g = rig(4);
+  setHand(g, 0, '123m456m789m123s5p');
+  setHand(g, 1, '234567m234s55p11z');
+  g.players[0].hand = tilesOf('123m456m789m123s5p');
+  g.turnSeat = 1;
+  g.phase = 'discard';
+  g.turnCount = 6;
+  g.callCount = 1;
+  g.ronPrompt = true;
+  g.discard(1, 13);
+  const okClaim = g.doClaim({ action: 'pass' });
+  ok(okClaim === true, '见逃：doClaim 正常返回');
+  ok(g.over === false, '见逃：对局继续');
+  ok(g.players[0].sameTurnMissed === 13, '见逃：记为同巡振听');
+  ok(g.players[0].riichiMissed.length === 0, '见逃：没立直就不记立直振听');
+}
+
+/* ---------------- 立直后的暗杠限制 ---------------- */
+
+{
+  const g = rig(4);
+  // 会改变听牌型（2m 双碰 → 5z 单骑）
+  setHand(g, 0, '1111m234m567m789m5z');
+  g.players[0].riichi = true;
+  g.turnSeat = 0;
+  g.phase = 'discard';
+  ok(g.doAnkan(0) === false, '立直后暗杠：会改变听牌型时必须拒绝');
+  // 听牌型不变时应当允许（1111m 当暗杠，剩 234p/567p/789s + 5z 单骑）
+  setHand(g, 0, '1111m234p567p789s5z');
+  g.players[0].riichi = true;
+  ok(g.doAnkan(0) === true, '立直后暗杠：听牌型不变时允许');
+}
+
+/* ---------------- 三麻拔北 ---------------- */
+
+{
+  const g = rig(3, { sync: true });
+  setHand(g, 0, '234m567m234p55s11z');
+  g.players[0].hand = tilesOf('234m567m234p55s1z');
+  g.players[0].hand.push(30); // 摸到北
+  g.players[0].drawn = 30;
+  g.players[0].riichi = true;
+  g.players[0].ippatsu = true;
+  g.turnSeat = 0;
+  g.phase = 'north';
+  const before = g.players[0].hand.length;
+  const rinshan = g.rinshanPool.length;
+  ok(g.doNorth() === true, '拔北：可以执行');
+  ok(g.players[0].northCount === 1, '拔北：计数 +1（结算时算 1 张宝牌）');
+  ok(g.players[0].hand.length === before - 1 + 1, '拔北：少一张北、补摸一张');
+  ok(g.rinshanPool.length === rinshan - 1, '拔北：补摸从岭上池取');
+  ok(g.players[0].ippatsu === false, '拔北：破坏一发');
+  ok(g.callCount >= 1, '拔北：计入鸣牌次数（不能算天和）');
 }
 
 console.log(`\nsim-claims.test.mjs: ${pass} 通过, ${fails.length} 失败`);

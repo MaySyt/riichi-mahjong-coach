@@ -179,6 +179,7 @@ main{max-width:var(--maxw);margin:0 auto;padding:14px}
 .opt.best{border-color:var(--good);background:color-mix(in srgb, var(--good) 14%, var(--card2))}
 .opt.wrong{border-color:var(--bad);background:color-mix(in srgb, var(--bad) 14%, var(--card2))}
 .opt .n{font-size:11px;color:var(--dim)}
+.act-ron{background:linear-gradient(135deg,#ffb648,#ff8a00);color:#2a1a00;border:1px solid #ffd08a;font-weight:800;box-shadow:0 4px 16px rgba(255,150,0,.35)}
 .act-pon{background:linear-gradient(135deg,#ff6b6b,#d8383a);color:#fff;border:1px solid #ff9a9a;font-weight:700;box-shadow:0 4px 14px rgba(255,80,80,.3)}
 .act-kan{background:linear-gradient(135deg,#b95ce0,#7d2aa8);color:#fff;border:1px solid #dd9bea;font-weight:700;box-shadow:0 4px 14px rgba(170,70,210,.3)}
 .act-chi{background:linear-gradient(135deg,#3ea8ff,#1a63c0);color:#fff;border:1px solid #8fc9ff;font-weight:700;box-shadow:0 4px 14px rgba(50,140,255,.3)}
