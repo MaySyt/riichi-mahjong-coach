@@ -124,6 +124,8 @@ app/                    Web 前端（可直接用浏览器打开 index.html）
 ├── replay.js           牌谱解析（mjai 格式）
 ├── efficiency.js       效率训练（连续摸打）
 ├── sim.js              模拟对局状态机
+├── rules/              对局规则纯函数（可单测，不依赖状态）
+│   └── claims.js       吃的三种取法、食替禁止集合
 ├── engines.js          可插拔评估引擎接口
 ├── lessons.js          教学内容 + 四阶段分级（LEVELS）
 ├── tiles/              34 张牌面图
@@ -264,6 +266,7 @@ node tests/sanma.test.mjs   # 三麻自摸六种口径 + 燕返（45 项）
 node tests/modules.test.mjs # 各练法模块的出题与评分
 node tests/rcr.test.mjs     # 对照 RCR 2016 条文检查立直/振听/双响/食替（29 项）
 node tests/rules-extra.test.mjs # 天和/地和/人和、拔北宝牌、杠宝牌、AI 鸣牌、八连庄/西入、顺位（16 项）
+node tests/sim-claims.test.mjs  # 吃碰杠立直的规格测试：座次优先、食替、杠的补摸、立直锁牌（102 项）
 node tests/ui.test.mjs      # 最小 DOM 垫片下跑通 8 种练法、错题重练、模拟对局与教学分级
 ```
 

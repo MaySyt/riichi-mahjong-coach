@@ -35,6 +35,7 @@ import { doraFromIndicator } from './engine/tiles.js';
 import { analyze } from './coach.js';
 import { rankDefense } from './defense.js';
 import { tileName } from './coach.js';
+import { chiCombos, kuikaeForbidden } from './rules/claims.js';
 
 const RULES = resolveRules();
 const RED_5M = 34, RED_5P = 35, RED_5S = 36;
@@ -356,6 +357,11 @@ export class SimGame {
       }
     }
 
+    // 途中流局优先于鸣牌：四家立直 / 四风连打 一成立就立即结束本局
+    // （挂在鸣牌之后会被「有人能吃碰」吞掉，等于漏判）
+    if (this.checkSuuchaRiichi()) return true;
+    if (this.checkSufonRenda()) return true;
+
     // AI 鸣牌：按「离放铳者由近到远」的顺序排队（座次优先权）
     const aiClaims = [];
     for (let d = 1; d < this.playerCount; d++) {
@@ -368,6 +374,15 @@ export class SimGame {
     }
     this.aiClaims = aiClaims;
 
+    // 座次优先：排在我前面的 AI 要鸣，就轮不到我（荣和已经在上面单独处理）
+    const myDist = (this.me - seat + this.playerCount) % this.playerCount;
+    const earlier = aiClaims.filter((c) => ((c.seat - seat + this.playerCount) % this.playerCount) < myDist);
+    if (earlier.length) {
+      // 只给最近的这位，剩下的机会随这一张牌一起作废
+      this.aiClaims = [earlier[0]];
+      return this._runNextAiClaim();
+    }
+
     // 玩家可以响应时先问玩家（玩家点「过」后 AI 才鸣）
     const claim = this.findClaims(tile, seat);
     if (claim) {
@@ -378,10 +393,6 @@ export class SimGame {
     }
     // 玩家不能响应：有 AI 要鸣就直接鸣
     if (this._runNextAiClaim()) return true;
-    // 四家立直
-    if (this.checkSuuchaRiichi()) return true;
-    // 四风连打
-    if (this.checkSufonRenda()) return true;
     this.nextTurn();
     return true;
   }
@@ -420,7 +431,9 @@ export class SimGame {
     p.score -= 1000;
     this.kyotaku += 1;
     this.eventLog.push({ type: 'reach', seat });
-    if (this.turnCount <= this.playerCount) p.doubleRiichi = true;
+    // 双立直：全场第一巡内的宣言（turnCount 是本局第几张打牌）
+    if (this.turnCount < this.playerCount) p.doubleRiichi = true;
+    this.message = '立直！请打出一张能保持听牌（不拆听牌型）的牌';
     return true;
   }
 
@@ -781,7 +794,7 @@ export class SimGame {
         return;
       }
     }
-    // 不说罚符
+    // 不听罚符
     const tenpai = [];
     for (let i = 0; i < this.playerCount; i++) {
       const c = this.counts(i);
@@ -977,6 +990,8 @@ export class SimGame {
     const t = this.norm(tile);
     if (this.over || this.turnSeat !== this.me) return false;
     if (this.phase !== 'discard' && this.phase !== 'north') return false;
+    // 必须是「刚摸完牌」的 14-3m 张，否则杠完会少一张，后面全乱
+    if (me.hand.length !== 14 - 3 * me.melds.length) return false;
     const c = this.counts(this.me);
     if (c[t] !== 4) return false;
     // 立直后只能在「不改变听牌型」时暗杠
@@ -1019,6 +1034,8 @@ export class SimGame {
     const t = this.norm(tile);
     if (this.over || this.turnSeat !== this.me) return false;
     if (this.phase !== 'discard' && this.phase !== 'north') return false;
+    // 同暗杠：必须刚摸完牌（14-3m 张），否则加杠后手牌会少一张
+    if (me.hand.length !== 14 - 3 * me.melds.length) return false;
     const meld = me.melds.find((m) => m.type === 'pon' && m.tiles[0] === t);
     if (!meld) return false;
     const realTile = this._realTile(t);
@@ -1078,6 +1095,8 @@ export class SimGame {
     if (p.riichi) return null; // 立直后不能鸣牌
     if (fromSeat === seat) return null; // 自己打的牌不能鸣
     if (this.over) return null;
+    // 只有「等摸的 13-3m 张」才能鸣（刚摸完还没打牌的人不能鸣别人的牌）
+    if (p.hand.length !== 13 - 3 * p.melds.length) return null;
     // 海底牌不可鸣（牌山已摸完时打出的牌）
     if (this.wall.length === 0) return null;
     // 已经四组副露就不能再鸣
@@ -1094,15 +1113,7 @@ export class SimGame {
     // 吃：只能吃上家，且三人麻将不能吃
     const isKamicha = this.playerCount === 4 && (fromSeat + 1) % this.playerCount === seat;
     if (isKamicha && tile34 < 27) {
-      const suit = Math.floor(tile34 / 9);
-      const rank = (tile34 % 9) + 1;
-      const has = (r) => r >= 1 && r <= 9 && c[suit * 9 + r - 1] >= 1;
-      const combos = [];
-      // 三种取法都要凑满两张手牌：r-2,r-1 / r-1,r+1 / r+1,r+2
-      if (rank >= 3 && has(rank - 2) && has(rank - 1)) combos.push([rank - 2, rank - 1]);
-      if (rank >= 2 && rank <= 8 && has(rank - 1) && has(rank + 1)) combos.push([rank - 1, rank + 1]);
-      if (rank <= 7 && has(rank + 1) && has(rank + 2)) combos.push([rank + 1, rank + 2]);
-      for (const combo of combos) opts.push({ action: 'chi', label: '吃', tile: tile34, combo });
+      for (const combo of chiCombos(tile34, c)) opts.push({ action: 'chi', label: '吃', tile: tile34, combo });
     }
     return opts.length ? opts : null;
   }
@@ -1214,15 +1225,12 @@ export class SimGame {
         return false;
       }
       p.melds.push({ type: 'chi', tiles: meldTiles, fromSeat });
-      // 食替禁止：不能打出刚吃的同一张（现物替），也不能打出同组的另一端（筋替）
-      // 例：2m3m 吃 1m 组成 123m → 1m 与 4m 都不能马上打
-      const usedRanks = used.map((x) => (x % 9) + 1).sort((a, b) => a - b);
-      const lo = usedRanks[0];
-      const hi = usedRanks[usedRanks.length - 1];
-      const forb = new Set([t]);
-      if (lo - 1 >= 1) forb.add(suit * 9 + (lo - 2));
-      if (hi + 1 <= 9) forb.add(suit * 9 + hi);
-      this.kuikaeForbidden = [...forb];
+      // 食替禁止：
+      //   现物替 —— 不能马上打出刚吃进的那张；
+      //   筋替   —— 只有「吃进来的牌在组合的一端」时才有第二种禁法：
+      //             吃低端（如 2m3m 吃 1m）不能打 4m；吃高端（如 4m5m 吃 6m）不能打 3m。
+      //             嵌张（如 1m3m 吃 2m）只禁 2m，不该连 4m 一起禁。
+      this.kuikaeForbidden = kuikaeForbidden(t, used);
       this.kuikaeSeat = seat;
       this.players[fromSeat].river.pop();
       this.callCount += 1;
@@ -1325,21 +1333,22 @@ export class SimGame {
   _runNextAiClaim() {
     const list = this.aiClaims || [];
     if (!list.length) return false;
+    if (this.over) return false;
     const claim = list.shift();
-    const run = () => {
-      if (this.over) return;
-      const ok = this._applyClaim(claim.seat, claim.fromSeat, claim.tile, claim.option);
-      if (!ok) {
-        this.nextTurn();
-        return;
+    // 鸣牌本身立即生效（和玩家鸣牌一样是确定的状态变化），只有「鸣完再打牌」需要节奏
+    const ok = this._applyClaim(claim.seat, claim.fromSeat, claim.tile, claim.option);
+    if (!ok) {
+      this.nextTurn();
+      return true;
+    }
+    if (this.phase === 'discard') {
+      if (this.sync) this.aiDiscard(claim.seat);
+      else {
+        this._later(() => {
+          if (!this.over && this.phase === 'discard' && this.turnSeat === claim.seat) this.aiDiscard(claim.seat);
+        }, this.aiDelay);
       }
-      if (this.phase === 'discard') {
-        if (this.sync) this.aiDiscard(claim.seat);
-        else this._later(() => this.aiDiscard(claim.seat), this.aiDelay);
-      }
-    };
-    if (this.sync) run();
-    else this._later(run, this.aiDelay + 60);
+    }
     return true;
   }
 
