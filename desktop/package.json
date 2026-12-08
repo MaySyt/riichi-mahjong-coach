@@ -1,6 +1,6 @@
 {
   "name": "riichi-mahjong-coach",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "日麻教练 - 离线可用的日麻训练桌面版",
   "main": "main.js",
   "author": "MaySyt",

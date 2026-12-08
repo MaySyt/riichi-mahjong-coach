@@ -1236,7 +1236,7 @@ function bindSettings() {
       reader.readAsText(f);
     };
   }
-  if ($('appVersion')) $('appVersion').textContent = '1.1';
+  if ($('appVersion')) $('appVersion').textContent = '1.2';
 
   // 重置
   $('resetPractice').onclick = () => {
@@ -1988,6 +1988,12 @@ function renderSim() {
   if (!sim) return;
   $('simState').textContent = sim.over ? '结束' : `${sim.roundLabel()} ${sim.honba}本场 · ${sim.kyotaku}供托`;
   $('simMsg').textContent = sim.message || '';
+  // 把 AI 刚才的押引判断也显示出来，方便学着读对手
+  const note = sim.lastAiNote;
+  if (note && note.seat !== sim.me && sim.phase === 'discard') {
+    const label = note.action === 'fold' ? '弃和' : note.action === 'guard' ? '守备' : '推进';
+    $('simMsg').textContent = `${sim.message || ''}（${sim.seatName(note.seat)}判断：${label} · ${note.reason}）`;
+  }
 
   // 牌河
   const rivers = $('simRivers');

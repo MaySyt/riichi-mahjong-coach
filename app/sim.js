@@ -36,6 +36,7 @@ import { analyze } from './coach.js';
 import { rankDefense } from './defense.js';
 import { tileName } from './coach.js';
 import { chiCombos, kuikaeForbidden } from './rules/claims.js';
+import { pushFold, safetyRank } from './rules/pushfold.js';
 import { riichiBlocker, hasRiichiKeepingDiscard, discardKeepsTenpai, isDoubleRiichi } from './rules/riichi.js';
 import { ankanBlocker, kakanBlocker, sameWaits } from './rules/kan.js';
 
@@ -1469,17 +1470,45 @@ export class SimGame {
   aiPickDiscard(seat) {
     const p = this.players[seat];
     const c = this.counts(seat);
-    const threat = this.players.findIndex((x, i) => i !== seat && x.riichi);
-    if (threat >= 0 && shanten(c, p.melds.length) > 0) {
-      const ranked = rankDefense(c, this.players[threat].river);
-      if (ranked.length) {
-        const target = ranked[0].tile;
-        const real = p.hand.find((t) => this.norm(t) === target);
-        if (real !== undefined) return real;
+    const mc = p.melds.length;
+    const sh = shanten(c, mc);
+
+    // 押引：威胁 + 价值 + 巡目 + 点况 → push / guard / fold
+    const threatSeats = this.players.map((x, i) => (i !== seat && x.riichi ? i : -1)).filter((i) => i >= 0);
+    const openThreats = this.players.filter((x, i) => i !== seat && !x.riichi && x.melds.length >= 2).length;
+    const turnNo = Math.floor(this.turnCount / this.playerCount) + 1;
+    const topScore = Math.max(...this.players.map((x) => x.score));
+    const info = pushFold({
+      shanten: sh,
+      threats: threatSeats.length,
+      openThreats,
+      turn: turnNo,
+      wallLeft: this.wall.length,
+      isDealer: seat === this.dealer,
+      scoreDiff: p.score - topScore,
+    });
+    this.lastAiNote = { seat, action: info.action, reason: info.reason };
+
+    if (threatSeats.length && info.action !== 'push') {
+      // 弃和 / 守备：只在「立直者牌河里已经现过」的牌里挑，其次字牌、筋
+      const river = this.players[threatSeats[0]].river;
+      const candidates = [...new Set(p.hand)].filter((t) => p.hand.includes(t));
+      const scored = candidates
+        .map((t) => ({ t, rank: safetyRank(this.norm(t), river) }))
+        .sort((a, b) => a.rank - b.rank);
+      // 守备时如果已经听牌，尽量选「打了还保持听牌」的那张
+      if (info.action === 'guard' && sh === 0 && mc === 0) {
+        for (const s of scored) {
+          const cc = c.slice();
+          cc[this.norm(s.t)] -= 1;
+          if (this._waitsOf(cc).size > 0) return s.t;
+        }
       }
+      if (scored.length) return scored[0].t;
     }
-    if (p.hand.length === 14 - 3 * p.melds.length) {
-      const res = analyze(c, p.melds.length);
+
+    if (p.hand.length === 14 - 3 * mc) {
+      const res = analyze(c, mc);
       if (res) {
         const target = res.rows[0].discard;
         // 分析结果是归一化索引，手牌可能存赤牌(34/35/36)，需要映射回实际那张
@@ -1488,6 +1517,18 @@ export class SimGame {
       }
     }
     return p.hand[0];
+  }
+
+  /** 13 张手牌的听牌集合（不含副露） */
+  _waitsOf(counts13) {
+    const out = new Set();
+    for (let t = 0; t < 34; t++) {
+      if (counts13[t] >= 4) continue;
+      counts13[t] += 1;
+      if (shanten(counts13, 0) === -1) out.add(t);
+      counts13[t] -= 1;
+    }
+    return out;
   }
 
   aiDiscard(seat) {

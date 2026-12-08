@@ -8,7 +8,7 @@
 #   1. 用 /user 接口确认 token 有效，取出账号名
 #   2. 建仓库（已存在就复用）
 #   3. push main 分支（token 只用在这一次 push 的 URL 里，不写进 .git/config）
-#   4. 建 tag v1.1 的 Release，把 dist\*.apk / dist\*.exe 传上去
+#   4. 建 tag v1.2 的 Release，把 dist\*.apk / dist\*.exe 传上去
 #
 # 如果只想手工推：git push https://<token>@github.com/<你>/<repo>.git main
 
@@ -17,7 +17,7 @@ param(
   [string]$Repo = 'riichi-mahjong-coach',
   [string]$Owner = '',
   [switch]$Private,
-  [string]$Tag = 'v1.1'
+  [string]$Tag = 'v1.2'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -64,7 +64,7 @@ git config user.name  $(if ($me.name) { $me.name } else { $Owner }) | Out-Null
 git config user.email $(if ($me.email) { $me.email } else { "$Owner@users.noreply.github.com" }) | Out-Null
 git add -A
 # 没有改动时 commit 会失败，这里允许空提交
-git commit -m "release: v1.1 (燕返 + 三麻自摸 + 天和/人和 + AI 鸣牌 + 八连庄/西入)" --allow-empty | Out-Null
+git commit -m "release: v1.2 (AI 押引 + 规则模块化)" --allow-empty | Out-Null
 $pushUrl = "https://$Token@github.com/$Owner/$Repo.git"
 git push --set-upstream $pushUrl main
 git remote remove origin 2>$null | Out-Null
