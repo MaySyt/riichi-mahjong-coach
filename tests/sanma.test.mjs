@@ -115,6 +115,64 @@ for (const [mode, childWant, dealerWant] of CASES) {
   eq('三麻 sync 不抛异常', true, true);
 }
 
-console.log(`sanma.test.mjs: ${pass} 通过, ${fails.length} 失败`);
+/* ---------- 4. 三麻拔北 ---------- */
+{
+  const g = new SimGame(3, { sync: true });
+  g.me = 0;
+  g.dealer = 0;
+  g.turnSeat = 0;
+  g.phase = 'discard';
+  const p = g.players[0];
+  p.hand = tilesOf('123m456p789s11z2z3z'); // 13 张
+  p.hand.push(30); // 摸到北 → 14 张
+  p.hand.sort((a, b) => a - b);
+  p.drawn = 30;
+  const wallBefore = g.wall.length;
+  eq('三麻：拔北成功', g.doNorth(), true);
+  eq('三麻：北计数 +1', g.players[0].northCount, 1);
+  eq('三麻：手牌仍是 14 张', p.hand.length, 14);
+  eq('三麻：活牌山没被摸（从岭上补）', g.wall.length, wallBefore);
+  eq('三麻：拔北后可以打牌', g.phase, 'discard');
+  eq('三麻：拔北不算岭上开花', g.rinshanFlag, false);
+  const ctx = g.buildContext(0, g.players[0].drawn, true);
+  eq('三麻：拔北的北算 1 番悬赏', ctx.extraDora, 1);
+  // 立直中也能拔北
+  p.hand = tilesOf('123m456p789s11z2z3z');
+  p.hand.push(30);
+  p.hand.sort((a, b) => a - b);
+  p.drawn = 30;
+  g.players[0].riichi = true;
+  g.phase = 'discard';
+  eq('三麻：立直中允许拔北', g.doNorth(), true);
+  eq('三麻：立直中拔北后仍是立直', g.players[0].riichi, true);
+}
+
+/* ---------- 5. 三麻不能吃 ---------- */
+{
+  const g = new SimGame(3, { sync: true });
+  g.me = 0;
+  const p = g.players[0];
+  p.hand = tilesOf('12m456p789s1122z');
+  // seat 1 打出 3m，座位 0 是它的下家（三麻里也不允许吃）
+  const opts = g.findClaimOptions(0, 2, 1);
+  eq('三麻：下家也不能吃', opts, null);
+}
+
+/* ---------- 6. 三麻流局罚符 2000 ---------- */
+{
+  const g = new SimGame(3, { sync: true });
+  g.players[0].hand = tilesOf('123m456p789s11z2z2z'); // 13 张听牌（双碰）
+  g.players[1].hand = tilesOf('1357z1234m5678p9s'); // 13 张，明显不听
+  g.players[2].hand = tilesOf('3579m1357z2468p2s');
+  const before = g.players.map((p) => p.score);
+  g.ryuukyoku('荒牌流局');
+  eq('三麻：流局结束', g.over, true);
+  const delta = g.players.map((p, i) => p.score - before[i]);
+  const total = delta.reduce((a, b) => a + b, 0);
+  eq('三麻：罚符总额为 0', total, 0);
+  eq('三麻：总额是 2000', delta.filter((d) => d > 0).reduce((a, b) => a + b, 0), 2000);
+}
+
+console.log(`\nsanma.test.mjs: ${pass} 通过, ${fails.length} 失败`);
 for (const f of fails) console.log('  ✗ ' + f);
 if (fails.length) process.exitCode = 1;

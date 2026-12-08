@@ -36,6 +36,8 @@ import { analyze } from './coach.js';
 import { rankDefense } from './defense.js';
 import { tileName } from './coach.js';
 import { chiCombos, kuikaeForbidden } from './rules/claims.js';
+import { riichiBlocker, hasRiichiKeepingDiscard, discardKeepsTenpai, isDoubleRiichi } from './rules/riichi.js';
+import { ankanBlocker, kakanBlocker, sameWaits } from './rules/kan.js';
 
 const RULES = resolveRules();
 const RED_5M = 34, RED_5P = 35, RED_5S = 36;
@@ -301,11 +303,7 @@ export class SimGame {
     // 立直后锁牌：宣言那一巡可以从手里选一张保持听牌的打法，之后只能摸切
     if (p.riichi) {
       if (p.riichiDiscardPending) {
-        const counts = this.counts(seat);
-        const c = counts.slice();
-        const t34 = this.norm(tile);
-        c[t34] -= 1;
-        if (c[t34] < 0 || waitingTiles(c, p.melds.length).length === 0) {
+        if (!discardKeepsTenpai(this.counts(seat), this.norm(tile), p.melds.length)) {
           this.message = '立直宣言后必须打出能保持听牌的牌';
           return false;
         }
@@ -425,24 +423,17 @@ export class SimGame {
 
   /* ============ 立直 ============ */
 
+  /** 立直可宣告性：门清 / 14 张 / 1000 点 / 牌山 >= 4 / 有保持听牌的打法 */
   canDeclareRiichi(seat) {
     const p = this.players[seat];
-    if (p.riichi) return false;
-    if (p.melds.length > 0) return false;
-    if (p.hand.length !== 14) return false;
-    if (p.score < 1000) return false;
-    // 剩余可摸牌必须 >= 4
-    if (this.wall.length < 4) return false;
-    // 必须有能保持听牌的打法
-    const counts = this.counts(seat);
-    for (const raw of new Set(p.hand)) {
-      const t = this.norm(raw);
-      if (counts[t] <= 0) continue;
-      const c = counts.slice();
-      c[t] -= 1;
-      if (waitingTiles(c, 0).length > 0) return true;
-    }
-    return false;
+    if (riichiBlocker({
+      riichi: p.riichi,
+      meldCount: p.melds.length,
+      handSize: p.hand.length,
+      score: p.score,
+      wallCount: this.wall.length,
+    })) return false;
+    return hasRiichiKeepingDiscard(this.counts(seat));
   }
 
   declareRiichi(seat) {
@@ -458,7 +449,7 @@ export class SimGame {
     this.kyotaku += 1;
     this.eventLog.push({ type: 'reach', seat });
     // 双立直：全场第一巡内的宣言（turnCount 是本局第几张打牌）
-    if (this.turnCount < this.playerCount) p.doubleRiichi = true;
+    if (isDoubleRiichi(this.turnCount, this.playerCount)) p.doubleRiichi = true;
     this.message = '立直！请打出一张能保持听牌（不拆听牌型）的牌';
     return true;
   }
@@ -947,10 +938,12 @@ export class SimGame {
     if (this.over || this.turnSeat !== this.me || this.phase !== 'discard') return [];
     const c = this.counts(this.me);
     const out = [];
+    if (me.hand.length !== 14 - 3 * me.melds.length) return [];
     for (const m of me.melds) {
-      if (m.type === 'pon' && c[m.tiles[0]] >= 1) {
-        // 立直后不可加杠
-        if (me.riichi) continue;
+      if (m.type !== 'pon') continue;
+      // 立直后不可加杠；张数/有无碰由规则模块统一判断
+      if (me.riichi) continue;
+      if (!kakanBlocker({ handSize: me.hand.length, meldCount: me.melds.length, count: c[m.tiles[0]], hasPon: true })) {
         out.push({ action: 'kakan', label: '加杠', tile: m.tiles[0] });
       }
     }
@@ -1005,9 +998,7 @@ export class SimGame {
   }
 
   _sameWaits(a, b) {
-    if (a.size !== b.size) return false;
-    for (const x of a) if (!b.has(x)) return false;
-    return true;
+    return sameWaits(a, b);
   }
 
   /** 执行暗杠 */
@@ -1016,18 +1007,20 @@ export class SimGame {
     const t = this.norm(tile);
     if (this.over || this.turnSeat !== this.me) return false;
     if (this.phase !== 'discard' && this.phase !== 'north') return false;
-    // 必须是「刚摸完牌」的 14-3m 张，否则杠完会少一张，后面全乱
-    if (me.hand.length !== 14 - 3 * me.melds.length) return false;
     const c = this.counts(this.me);
-    if (c[t] !== 4) return false;
-    // 立直后只能在「不改变听牌型」时暗杠
-    if (me.riichi) {
-      const before = this._waitsBefore(this.me);
-      const after = this._waitsAfterAnkan(this.me, t);
-      if (!this._sameWaits(before, after)) {
-        this.message = '立直后暗杠会改变听牌型，不能杠';
-        return false;
-      }
+    // 张数 / 四张 / 立直后听牌型不变（规则细节见 rules/kan.js）
+    let waitsUnchanged = true;
+    if (me.riichi) waitsUnchanged = this._sameWaits(this._waitsBefore(this.me), this._waitsAfterAnkan(this.me, t));
+    const reason = ankanBlocker({
+      handSize: me.hand.length,
+      meldCount: me.melds.length,
+      count: c[t],
+      riichi: me.riichi,
+      waitsUnchanged,
+    });
+    if (reason) {
+      this.message = reason;
+      return false;
     }
     for (let i = 0; i < 4; i++) this._takeFromHand(this.me, t);
     me.melds.push({ type: 'ankan', tiles: [t, t, t, t] });
@@ -1060,10 +1053,18 @@ export class SimGame {
     const t = this.norm(tile);
     if (this.over || this.turnSeat !== this.me) return false;
     if (this.phase !== 'discard' && this.phase !== 'north') return false;
-    // 同暗杠：必须刚摸完牌（14-3m 张），否则加杠后手牌会少一张
-    if (me.hand.length !== 14 - 3 * me.melds.length) return false;
     const meld = me.melds.find((m) => m.type === 'pon' && m.tiles[0] === t);
-    if (!meld) return false;
+    const ck = this.counts(this.me);
+    const kReason = kakanBlocker({
+      handSize: me.hand.length,
+      meldCount: me.melds.length,
+      count: ck[t],
+      hasPon: !!meld,
+    });
+    if (kReason) {
+      this.message = kReason;
+      return false;
+    }
     const realTile = this._realTile(t);
     const idx = me.hand.indexOf(realTile);
     if (idx < 0) return false;

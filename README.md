@@ -152,6 +152,8 @@ tests/                  纯 node 测试脚本（无需依赖）
 ├── engine.test.mjs     役种 / 符数 / 向听 / 听牌
 ├── sim.test.mjs        无头对局不变量检查
 ├── sanma.test.mjs      三麻自摸六种口径 + 燕返
+├── rules.test.mjs      规则纯函数（吃/食替/立直/杠/双立直）
+├── sim-claims.test.mjs 吃碰杠立直规格测试（座次、食替、杠的张数、立直锁牌）
 ├── rcr.test.mjs        与 RCR 2016 条文对照
 ├── rules-extra.test.mjs 天和 / 地和 / 人和 / 拔北 / 终局
 ├── modules.test.mjs    练法模块出题与评分
@@ -263,10 +265,11 @@ node tests/smoke.mjs        # 引擎模块能否加载
 node tests/score.test.mjs   # 点数表对照（78 项）
 node tests/engine.test.mjs  # 役种 / 符数 / 向听 / 听牌（338 项）
 node tests/sim.test.mjs     # 四麻·三麻无头对局（牌数守恒、点数守恒）
-node tests/sanma.test.mjs   # 三麻自摸六种口径 + 燕返（45 项）
+node tests/sanma.test.mjs   # 三麻自摸六种口径 + 燕返 + 拔北/不能吃/罚符（58 项）
 node tests/modules.test.mjs # 各练法模块的出题与评分
 node tests/rcr.test.mjs     # 对照 RCR 2016 条文检查立直/振听/双响/食替（29 项）
 node tests/rules-extra.test.mjs # 天和/地和/人和、拔北宝牌、杠宝牌、AI 鸣牌、八连庄/西入、顺位（16 项）
+node tests/rules.test.mjs   # 规则纯函数：吃的取法、食替、立直/暗杠/加杠的合法性与双立直边界（38 项）
 node tests/sim-claims.test.mjs  # 吃碰杠立直的规格测试：座次优先、食替、杠的补摸、立直锁牌（102 项）
 node tests/ui.test.mjs      # 最小 DOM 垫片下跑通 8 种练法、错题重练、模拟对局与教学分级
 ```
