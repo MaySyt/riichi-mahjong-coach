@@ -2027,7 +2027,9 @@ function renderSim() {
   const drawnNorm = me.drawn === null || me.drawn === undefined ? -1 : (AKA_TO_NORMAL[me.drawn] ?? me.drawn);
   const canAct = !sim.over && sim.phase === 'discard' && sim.turnSeat === sim.me;
   if ($('simHandLabel')) {
-    if (myRiichi && !riichiPending) $('simHandLabel').textContent = '已立直（只能打出刚摸到的牌）';
+    if (sim.phase === 'claim') $('simHandLabel').textContent = '先选下面的响应（吃 / 碰 / 杠 / 过）';
+    else if (sim.phase === 'north' && sim.turnSeat === sim.me) $('simHandLabel').textContent = '摸到北了：可以拔北，也可以留着';
+    else if (myRiichi && !riichiPending) $('simHandLabel').textContent = '已立直（只能打出刚摸到的牌）';
     else if (myRiichi && riichiPending) $('simHandLabel').textContent = '立直宣言：打出一张能保持听牌的牌';
     else $('simHandLabel').textContent = '你的手牌（点一张打出）';
   }
